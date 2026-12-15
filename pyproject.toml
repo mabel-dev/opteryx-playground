@@ -1,0 +1,30 @@
+[project]
+name = "opteryx-sandbox"
+version = "0.1.0"
+description = "A public, anonymous SQL playground for Opteryx: POST SQL, get capped rows back"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi==0.141.1",
+    "uvicorn[standard]==0.38.0",
+    # Same engine pins as opteryx-box, for the same reasons:
+    # >=0.9.77 is a HARD floor (0.9.76 and earlier return ZERO rows for float
+    # predicates on Iceberg tables); <0.10 because 0.10 changed the session API,
+    # and app/engine.py leans on two private session seams (the variables owner
+    # rank and _emit_processed_bytes_billing). Raise with a port, not a bump.
+    "opteryx-core>=0.9.99,<0.10",
+    "opteryx-iceberg>=0.1.5,<0.2",
+    "opteryx-catalog>=0.4.141",
+    # 0.12 is the first pyiceberg with a cp314 wheel.
+    "pyiceberg[pyarrow]==0.12.0rc1",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx>=0.27,<1"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"

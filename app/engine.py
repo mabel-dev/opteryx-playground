@@ -1,0 +1,280 @@
+"""Running one statement with opteryx-core. Imported only inside worker processes.
+
+Workspace registration follows opteryx-box's `app/engine.py`: one Iceberg catalog,
+registered once per process, through OpteryxConnector + IcebergMetastore.
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime
+import decimal
+import logging
+import math
+import os
+import time
+import types
+import uuid
+
+# Must be set before opteryx.config is imported: without it READ_* reads the
+# container's own files and can reach private addresses.
+os.environ["ALLOW_LOCAL_READS"] = "0"
+
+import opteryx  # noqa: E402
+from opteryx.connectors import register_workspace  # noqa: E402
+from opteryx.connectors.opteryx_connector import OpteryxConnector  # noqa: E402
+from opteryx_iceberg import IcebergMetastore  # noqa: E402
+
+from app.config import settings  # noqa: E402
+
+# opteryx.config reads the environment once, at its first import. If anything had
+# imported opteryx before this module, the setting above came too late: refuse to
+# run rather than serve a playground that can read the container's own files.
+if opteryx.config.ALLOW_LOCAL_READS:
+    raise RuntimeError("ALLOW_LOCAL_READS is on: app.engine must be the first import of opteryx")
+
+logger = logging.getLogger("opteryx.sandbox")
+
+_registered = False
+
+
+class LimitExceeded(Exception):
+    """A playground limit, refused before execution. Maps to HTTP 413."""
+
+
+class NotAllowed(Exception):
+    """A relation outside the playground's data. Maps to HTTP 400."""
+
+
+def register() -> None:
+    global _registered
+    if _registered:
+        return
+    # `workspace` is not passed: OpteryxConnector injects the registered prefix,
+    # and passing it too is a duplicate-keyword error.
+    register_workspace(
+        settings.workspace,
+        OpteryxConnector,
+        catalog=IcebergMetastore,
+        catalog_type=settings.catalog_type,
+        **settings.catalog_kwargs(),
+    )
+    _registered = True
+
+
+def _lower_row_limit(query_session) -> None:
+    """Set `sql_select_limit` for this session.
+
+    It is SERVER-owned and the write gate is the variables container's owner rank,
+    so the rank is raised for the assignment and put back at once. Put back so a
+    visitor's own `SET sql_select_limit = ...` is still refused.
+    """
+    from opteryx.variables import SYSTEM_VARIABLES_DEFAULTS
+    from opteryx.variables import VariableOwner
+
+    variables = query_session.context.variables
+    original_owner = variables._owner
+    variables._owner = VariableOwner.SERVER
+    try:
+        variables["sql_select_limit"] = types.SimpleNamespace(
+            type=SYSTEM_VARIABLES_DEFAULTS["sql_select_limit"][0], value=settings.max_rows
+        )
+    finally:
+        variables._owner = original_owner
+
+
+def _relation_allowed(name: str) -> bool:
+    return name.startswith("$") or name.startswith(f"{settings.workspace}.")
+
+
+def _install_plan_checks(query_session) -> None:
+    """Refuse a plan over budget or reading outside the playground's data.
+
+    `_emit_processed_bytes_billing` is the one call made after planning and
+    before execution, with `billing_bytes` (the engine's plan-time measure of the
+    data the plan reads) and the bound plan's scanned relations both known. It is
+    private API, which is one reason opteryx-core is pinned below 0.10.
+    """
+    original = query_session._emit_processed_bytes_billing
+
+    def checked(self, operation):
+        reads = self.reads or {}
+        for relation in reads.get("scanned_relations") or []:
+            if not _relation_allowed(str(relation)):
+                raise NotAllowed(
+                    f"`{relation}` is outside the playground. Only `{settings.workspace}.*` "
+                    "datasets and the built-in `$` sample datasets can be queried."
+                )
+        processed = self._telemetry.billing_bytes or 0
+        if processed > settings.max_bytes:
+            raise LimitExceeded(
+                f"This query would process {_human_bytes(processed)}; the playground "
+                f"allows {_human_bytes(settings.max_bytes)} per query."
+            )
+        return original(operation)
+
+    query_session._emit_processed_bytes_billing = types.MethodType(checked, query_session)
+
+
+def _human_bytes(n: float) -> str:
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if n < 1024 or unit == "TiB":
+            return f"{n:,.0f} {unit}" if unit == "B" else f"{n:,.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+def _type_name(morsel, name: str) -> str:
+    try:
+        return str(morsel.column(name).type_name)
+    except Exception:  # noqa: BLE001 - a nameless type must not fail a good query
+        dtype = morsel.schema.get(name)
+        return getattr(dtype, "name", str(dtype))
+
+
+def _jsonable(value):
+    """A cell as something JSON can carry without losing what it is."""
+    if value is None or isinstance(value, (bool, int, str)):
+        if isinstance(value, str) and len(value) > settings.max_cell_chars:
+            return value[: settings.max_cell_chars] + "…"
+        if isinstance(value, int) and abs(value) > 2**53:
+            return str(value)  # JavaScript numbers would round it
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else str(value)
+    if isinstance(value, decimal.Decimal):
+        return str(value)
+    if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, datetime.timedelta):
+        return str(value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        raw = bytes(value)
+        try:
+            return _jsonable(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            return "0x" + raw[: settings.max_cell_chars // 2].hex()
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return _jsonable(str(value))
+
+
+def _error_position(exc: BaseException) -> dict | None:
+    position = getattr(exc, "position", None)
+    if position is None:
+        return None
+    try:
+        return {
+            "start_line": position.start_line,
+            "start_column": position.start_column,
+            "end_line": position.end_line,
+            "end_column": position.end_column,
+        }
+    except AttributeError:
+        return None
+
+
+def run(sql: str) -> dict:
+    """Execute one statement. Returns a response body plus an HTTP status."""
+    register()
+    started = time.perf_counter()
+    query_session = opteryx.session(user="sandbox", query_id=str(uuid.uuid4()))
+    _lower_row_limit(query_session)
+    _install_plan_checks(query_session)
+
+    try:
+        columns: list[dict] | None = None
+        rows: list[list] = []
+        row_count = 0
+        for morsel in query_session.execute_to_morsels(sql, max_size=10_000):
+            if columns is None:
+                names = [
+                    n.decode("utf-8") if isinstance(n, bytes) else str(n)
+                    for n in morsel.column_names
+                ]
+                columns = [{"name": n, "type": _type_name(morsel, n)} for n in names]
+            row_count += morsel.num_rows
+            room = settings.response_rows - len(rows)
+            if room > 0 and morsel.num_rows:
+                piece = morsel if morsel.num_rows <= room else morsel.slice(0, room)
+                table = piece.to_arrow()
+                rows.extend(
+                    [_jsonable(v) for v in record]
+                    for record in zip(*(col.to_pylist() for col in table.columns))
+                )
+    except LimitExceeded as exc:
+        return {"status": 413, "body": {"error": str(exc), "kind": "limit"}}
+    except NotAllowed as exc:
+        return {"status": 400, "body": {"error": str(exc), "kind": "not_allowed"}}
+    except Exception as exc:  # noqa: BLE001 - any engine failure is this query's failure
+        kind = type(exc).__name__
+        status = 413 if kind == "ResultTooLargeError" else 400
+        return {
+            "status": status,
+            "body": {
+                "error": str(exc),
+                "kind": "limit" if status == 413 else kind,
+                "position": _error_position(exc),
+            },
+        }
+
+    bytes_processed = 0
+    try:
+        bytes_processed = int(query_session._telemetry.billing_bytes or 0)
+    except Exception:  # noqa: BLE001 - telemetry must not fail a good query
+        pass
+
+    return {
+        "status": 200,
+        "body": {
+            "columns": columns or [],
+            "rows": rows,
+            "row_count": row_count,
+            "truncated": row_count > len(rows),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+            "bytes_processed": bytes_processed,
+        },
+    }
+
+
+def functions() -> list[dict]:
+    """The engine's function list: name, kind, summary."""
+    register()
+    out: list[dict] = []
+    session = opteryx.session(user="sandbox", query_id=str(uuid.uuid4()))
+    for morsel in session.execute_to_morsels("SHOW FUNCTIONS"):
+        out.extend(_jsonable(morsel.to_arrow().to_pylist()))
+    return out
+
+
+def datasets() -> list[dict]:
+    """Every table in the catalog with the column names and types the engine sees.
+
+    Listed with pyiceberg (IcebergMetastore lists tables, not namespaces); typed by
+    the engine itself with a LIMIT 0 scan, so the types match what a query returns.
+    """
+    from pyiceberg.catalog import load_catalog
+
+    register()
+    catalog = load_catalog(settings.workspace, type=settings.catalog_type, **settings.catalog_kwargs())
+    found: list[dict] = []
+    for namespace in catalog.list_namespaces():
+        for identifier in catalog.list_tables(namespace):
+            name = f"{settings.workspace}.{'.'.join(identifier)}"
+            entry = {"name": name, "columns": []}
+            try:
+                session = opteryx.session(user="sandbox", query_id=str(uuid.uuid4()))
+                for morsel in session.execute_to_morsels(f"SELECT * FROM {name} LIMIT 0"):
+                    names = [
+                        n.decode("utf-8") if isinstance(n, bytes) else str(n)
+                        for n in morsel.column_names
+                    ]
+                    entry["columns"] = [{"name": n, "type": _type_name(morsel, n)} for n in names]
+                    break
+            except Exception as exc:  # noqa: BLE001 - one bad table must not blank the list
+                logger.warning("could not describe %s: %s", name, exc)
+            found.append(entry)
+    found.sort(key=lambda d: d["name"])
+    return found

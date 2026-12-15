@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opteryx Playground</title>
+  <meta name="description" content="Run SQL with Opteryx in your browser. No sign-up.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="22" height="22">
+      <span><strong>Opteryx</strong> Playground</span>
+    </div>
+    <div class="actions">
+      <button id="run" class="primary" title="Run (Ctrl/⌘ + Enter)">▶ Run</button>
+      <button id="share" title="Copy a link to this query">Share</button>
+      <a class="link" href="https://opteryx.app" target="_blank" rel="noopener">opteryx.app</a>
+      <a class="link" href="https://github.com/mabel-dev/opteryx" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="catalog" class="active">Catalog</button>
+        <button role="tab" data-tab="examples">Examples</button>
+        <button role="tab" data-tab="help">Help</button>
+      </nav>
+
+      <section class="panel" id="panel-catalog">
+        <input id="catalog-filter" type="search" placeholder="Filter tables and columns" autocomplete="off">
+        <div id="catalog-tree" class="tree"><p class="muted pad">Loading the catalog…</p></div>
+      </section>
+
+      <section class="panel hidden" id="panel-examples">
+        <ul id="examples" class="examples"></ul>
+      </section>
+
+      <section class="panel hidden" id="panel-help">
+        <details open>
+          <summary>Getting started</summary>
+          <div class="pad prose">
+            <p>Write SQL in the editor and press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>. With text selected, only the selection runs.</p>
+            <p>Tables live under <code>public</code>: try <code>public.astronomy.planets</code>. Click a table in <em>Catalog</em> to insert its name, or <em>preview</em> to see some rows.</p>
+            <p>The engine also ships sample data such as <code>$planets</code>, and <code>SHOW COLUMNS FROM &lt;table&gt;</code> describes any table.</p>
+            <p>Your query is kept in the page address, so <em>Share</em> gives a link anyone can open. Nothing is stored on the server.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Keyboard</summary>
+          <table class="keys pad">
+            <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></td><td>Run</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Space</kbd></td><td>Autocomplete</td></tr>
+            <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>/</kbd></td><td>Comment line</td></tr>
+            <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>F</kbd></td><td>Find</td></tr>
+            <tr><td><kbd>Tab</kbd></td><td>Indent</td></tr>
+          </table>
+        </details>
+        <details>
+          <summary>Playground limits</summary>
+          <ul id="limits" class="pad prose"></ul>
+        </details>
+        <details>
+          <summary>Opteryx SQL in brief</summary>
+          <div class="pad prose">
+            <p>Opteryx is a SQL engine for querying data where it lives: Parquet, Iceberg and more. Its dialect is close to Postgres and MySQL, with some differences:</p>
+            <ul>
+              <li>Names are <code>workspace.namespace.table</code>.</li>
+              <li>Quote identifiers with <code>"double quotes"</code> or <code>`backticks`</code>, strings with <code>'single quotes'</code>.</li>
+              <li><code>ILIKE</code>, <code>RLIKE</code> and <code>SIMILAR TO</code> match text.</li>
+              <li><code>EXPLAIN</code> shows a query's plan.</li>
+            </ul>
+            <p>Full reference: <a href="https://opteryx.app" target="_blank" rel="noopener">opteryx.app</a>.</p>
+          </div>
+        </details>
+        <details open>
+          <summary>Functions</summary>
+          <input id="fn-filter" type="search" placeholder="Search functions" autocomplete="off">
+          <div id="functions" class="functions"><p class="muted pad">Loading…</p></div>
+        </details>
+      </section>
+    </aside>
+
+    <section class="work">
+      <div id="editor" class="editor"></div>
+      <div class="splitter" id="splitter" title="Drag to resize"></div>
+      <div class="results">
+        <div class="statusbar">
+          <span id="status" class="muted">Ready.</span>
+          <span class="spacer"></span>
+          <button id="copy-csv" class="small" disabled>Copy CSV</button>
+          <button id="copy-tsv" class="small" disabled>Copy TSV</button>
+        </div>
+        <div id="output" class="output">
+          <div class="empty muted">Run a query to see results here.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/editor.js"></script>
+  <script src="examples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

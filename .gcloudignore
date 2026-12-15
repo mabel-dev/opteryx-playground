@@ -1,0 +1,8 @@
+# Explicit, not .gitignore: keep the build context to what the image needs.
+.git/
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+ui/
+tests/
