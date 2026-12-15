@@ -96,7 +96,7 @@ changing `ui/editor.js`.
 gcloud run deploy opteryx-sandbox --project mabeldev --region us-east1 --source . \
   --service-account opteryx-sandbox@mabeldev.iam.gserviceaccount.com \
   --allow-unauthenticated --cpu 2 --memory 4Gi --concurrency 16 \
-  --min-instances 0 --max-instances 5 --timeout 60 --cpu-boost \
+  --min-instances 0 --max-instances 5 --timeout 60 --cpu-boost --no-cpu-throttling \
   --network sandbox-vpc --subnet sandbox-us-east1 --vpc-egress all-traffic \
   --set-env-vars SANDBOX_WORKERS=2 --labels purpose=sandbox-playground
 ```

@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import multiprocessing as mp
-import time
+import os
+import signal
 
 from app.config import settings
 
@@ -65,24 +66,51 @@ class _Worker:
         kind, _ = self.conn.recv()
         return kind == "ready"
 
-    def call(self, command: str, argument, timeout: float):
-        """The worker's result, or None when the deadline passed (worker killed)."""
-        self.conn.send((command, argument))
-        if self.conn.poll(timeout):
-            _, result = self.conn.recv()
-            return result
-        self.kill()
-        return None
-
-    def alive(self) -> bool:
-        return self.process.is_alive()
-
     def kill(self) -> None:
+        """SIGKILL, and close our end. Reaping is `reap`'s job, not a timed join."""
         try:
-            self.process.kill()
-            self.process.join(5)
+            os.kill(self.process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         finally:
             self.conn.close()
+
+    def alive(self) -> bool:
+        # waitpid(WNOHANG) underneath: no timeout, so no clock involved.
+        return self.process.is_alive()
+
+
+async def _readable(conn, timeout: float) -> bool:
+    """Wait on the EVENT LOOP for `conn` to have data, at most `timeout` seconds.
+
+    Not `conn.poll(timeout)` in a thread. On Cloud Run's first-generation sandbox,
+    after an idle (CPU-throttled) spell, that returned "timed out" within a second
+    of a 30-second budget: the clock read in the waiting thread ran ahead of the
+    event loop's. The deadline is the event loop's, which is also the clock the
+    request's own timing is reported on.
+    """
+    loop = asyncio.get_running_loop()
+    ready = loop.create_future()
+    fd = conn.fileno()
+    loop.add_reader(fd, lambda: ready.done() or ready.set_result(True))
+    try:
+        await asyncio.wait_for(ready, timeout)
+        return True
+    except TimeoutError:
+        return False
+    finally:
+        loop.remove_reader(fd)
+
+
+async def _reap(worker: _Worker, within: float = 10.0) -> None:
+    """Confirm a killed worker is gone, polling with the event loop's clock."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + within
+    while worker.alive():
+        if loop.time() > deadline:
+            logger.error("worker %s survived SIGKILL for %.0fs", worker.process.pid, within)
+            return
+        await asyncio.sleep(0.1)
 
 
 class Busy(Exception):
@@ -124,22 +152,42 @@ class Pool:
             raise Busy() from None
 
         budget = settings.timeout_s if timeout is None else timeout
-        started = time.monotonic()
+        loop = asyncio.get_running_loop()
+        started = loop.time()
         try:
-            result = await asyncio.to_thread(worker.call, command, argument, budget)
-        except (EOFError, OSError, BrokenPipeError) as exc:
+            # A statement is at most a few tens of KB: well inside a pipe's buffer.
+            worker.conn.send((command, argument))
+            result = None
+            deadline = started + budget
+            while (remaining := deadline - loop.time()) > 0 and await _readable(
+                worker.conn, remaining
+            ):
+                # The child is mid-write: a large result may take a moment to drain.
+                kind, payload = await asyncio.to_thread(worker.conn.recv)
+                if kind == "result":
+                    result = payload
+                    break
+                # A "ready" that arrived after wait_ready stopped waiting is not
+                # this statement's answer. Reading it as one turned a cold
+                # worker's first query into an instant, false time-out.
+        except (EOFError, OSError) as exc:
             # The worker died under the statement (most likely out of memory).
             logger.warning("worker %s died: %s", worker.process.pid, exc)
             worker.kill()
+            asyncio.create_task(_reap(worker))
             asyncio.create_task(self._replace())
             return {
                 "status": 500,
-                "body": {"error": "The query crashed its worker, most likely by running out of memory.",
-                         "kind": "crashed"},
+                "body": {
+                    "error": "The query crashed its worker, most likely by running out of memory.",
+                    "kind": "crashed",
+                },
             }
 
         if result is None:
-            logger.info("killed worker after %.1fs", time.monotonic() - started)
+            worker.kill()
+            logger.info("killed worker %s after %.1fs", worker.process.pid, loop.time() - started)
+            asyncio.create_task(_reap(worker))
             asyncio.create_task(self._replace())
             raise TimedOut()
 
