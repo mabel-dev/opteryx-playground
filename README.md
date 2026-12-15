@@ -1,4 +1,4 @@
-# opteryx-sandbox
+# opteryx-playground
 
 The public Opteryx SQL playground: type SQL, press Run, see rows. No sign-up, no
 stored anything. Meant for `sandbox.opteryx.app`.
