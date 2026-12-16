@@ -72,27 +72,39 @@ Every visitor runs arbitrary SQL as `opteryx-sandbox@mabeldev`, so four layers:
 ## UI
 
 Purpose-built (not Studio), no third-party CDN at runtime: one HTML page, the
-app's JS and CSS, and a vendored CodeMirror 6 bundle. The bundle is built once by
-`ui/build.sh` (esbuild) and committed, so the image builds without node.
+app's JS and CSS, the design system's fonts and mark, and a vendored CodeMirror 6
+bundle. The bundle is built once by `ui/build.sh` (esbuild) and committed, so the
+image builds without node.
 
-- **Editor**: CodeMirror 6 with SQL highlighting, bracket matching, history, and
-  **autocomplete** for table names, column names (scoped to the tables in the
-  statement), Opteryx functions and keywords. Ctrl/⌘+Enter runs it (the
-  selection, if there is one). The SQL is kept in the URL.
-- **Catalog panel**: workspace → namespace → table tree with expandable column
-  lists and types. Click to insert a name; a "preview" action fills in a
-  `SELECT * … LIMIT 100`.
-- **Help panel**: the function reference, searchable (name, kind and summary
-  from the engine's own `SHOW FUNCTIONS`, so it matches the deployed engine),
-  keyboard shortcuts, the limits, and a short "how Opteryx SQL differs" note.
-  Served as `GET /api/functions`. The same list feeds autocomplete.
-- **Result grid**: sticky header, column types, row count, elapsed time, bytes
-  processed, a "showing 1,000 of N" note, copy-as-CSV/TSV.
-- **Dataset list**: `public.astronomy.*` with expandable schemas; click a name
-  to insert it.
-- **Examples**: a handful of queries over the astronomy data that show off
-  joins, aggregates and the dialect.
-- Errors point at the line/column when the engine gives a position.
+The look follows the "Opteryx Playground — design release spec" (15 Dec 2026):
+the marketing side of Opteryx, not Studio. Three white cards (sidebar, editor,
+results) on `#F6F8FB`, navy primary buttons, orange only as the active-tab
+underline, Space Grotesk / IBM Plex Sans / JetBrains Mono.
+
+- **Header**: site navigation only (Docs, SQL reference, GitHub) and one call to
+  action, "Use your own data →". Below 900px the links fold into a menu.
+- **Editor card**: toolbar with Format (sql-formatter, MySQL grammar because it
+  accepts `$planets` and backticks), Share and Run (⌘/Ctrl+Enter; Esc or the
+  button stops a running query, which aborts the request; the worker still stops
+  at its own deadline). CodeMirror 6 with autocomplete for tables, columns
+  (alias-aware), functions and keywords. The card sizes to its content between
+  150px and 40% of the height until the splitter is dragged. The SQL is kept in
+  the URL.
+- **Sidebar**: Datasets (filter with highlighted matches; an open table lists
+  eight columns then "Show all", and a Query link writes and runs
+  `SELECT * … LIMIT 100`), Examples (title and one-line description; asks before
+  replacing edited text), Help (how to run, the data, sharing, limits, keys, the
+  engine's own `SHOW FUNCTIONS` list). A promo panel at the foot links to
+  opteryx.app. From 1100px down the sidebar is an overlay behind a Datasets
+  button.
+- **Results card**: Done/Error state, then stats as mono values with muted
+  labels (rows, ms in the engine, ms round trip, bytes processed). Copy as CSV,
+  TSV, Markdown or JSON; Download as CSV (the rows shown, at most 1,000). Sticky
+  header, types in SQL case, numbers right-aligned, `null` in italic. Errors are
+  one panel with the engine's message and a "Show in editor" link; the position
+  is underlined in the editor.
+- Static files are served `Cache-Control: no-cache` (revalidated by ETag) so a
+  release shows at once; fonts are immutable.
 
 ## Stack and deploy
 

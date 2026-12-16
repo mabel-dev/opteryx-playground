@@ -1,47 +1,100 @@
 // Entry point for static/vendor/editor.js. Exposes window.PlaygroundEditor.
-import { EditorView, keymap, placeholder } from "@codemirror/view";
-import { EditorState, Compartment, Prec } from "@codemirror/state";
+import { EditorView, keymap, placeholder, Decoration, ViewPlugin, MatchDecorator } from "@codemirror/view";
+import { EditorState, Compartment, Prec, StateEffect, StateField } from "@codemirror/state";
 import { basicSetup } from "codemirror";
 import { sql, SQLDialect, StandardSQL } from "@codemirror/lang-sql";
 import { indentWithTab } from "@codemirror/commands";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { format as formatSQL } from "sql-formatter";
 import { tags as t } from "@lezer/highlight";
 
-const EXTRA_KEYWORDS =
-  "ilike rlike similar any all explain describe show columns functions extended full " +
-  "unnest generate_series fake for dates between in contains semi anti qualify " +
-  "interval date time timestamp array struct varchar int64 float64 bool boolean blob";
+// Opteryx's reserved words. lang-sql's StandardSQL spec carries no keyword list of
+// its own to extend, and PostgreSQL's marks ordinary names (name, upper) as keywords.
+const KEYWORDS =
+  "select from where and or not as on join inner left right full outer cross natural semi anti using " +
+  "group by order having limit offset fetch first next rows row only distinct all any some union intersect except " +
+  "case when then else end in is null true false like ilike rlike similar to between exists " +
+  "with recursive values explain analyze describe desc asc show columns functions extended set " +
+  "over partition window filter within unnest cast try_cast interval for dates during at time zone " +
+  "nulls last escape lateral qualify current_date current_time current_timestamp";
+const TYPES =
+  "array struct varchar char text int int64 integer bigint smallint float float64 double decimal numeric " +
+  "bool boolean blob date time timestamp";
 
 const OpteryxSQL = SQLDialect.define({
   ...StandardSQL.spec,
-  keywords: StandardSQL.spec.keywords + " " + EXTRA_KEYWORDS,
+  keywords: KEYWORDS,
+  types: TYPES,
   identifierQuotes: '"`',
   specialVar: "@$",
 });
 
 const highlight = HighlightStyle.define([
-  { tag: t.keyword, color: "var(--syn-keyword)", fontWeight: "600" },
-  { tag: [t.string, t.special(t.string)], color: "var(--syn-string)" },
-  { tag: [t.number, t.bool, t.null], color: "var(--syn-number)" },
-  { tag: t.comment, color: "var(--syn-comment)", fontStyle: "italic" },
-  { tag: [t.operator, t.punctuation], color: "var(--syn-operator)" },
-  { tag: [t.typeName, t.standard(t.name)], color: "var(--syn-type)" },
-  { tag: [t.special(t.name), t.variableName], color: "var(--fg)" },
+  { tag: t.keyword, color: "#1F2E61", fontWeight: "700" },
+  { tag: [t.string, t.special(t.string)], color: "#8A5300" },
+  { tag: [t.number, t.bool, t.null], color: "#A04A12" },
+  { tag: t.comment, color: "#5F6B78", fontStyle: "italic" },
+  { tag: [t.operator, t.punctuation], color: "#3D4A4E" },
+  { tag: [t.typeName, t.standard(t.name)], color: "#1F2E61", fontWeight: "700" },
+  { tag: [t.special(t.name), t.variableName, t.name], color: "#3D4A4E" },
 ]);
 
-const theme = EditorView.theme({
-  "&": { height: "100%", fontSize: "14px", backgroundColor: "var(--editor-bg)", color: "var(--fg)" },
-  ".cm-content": { fontFamily: "var(--mono)", caretColor: "var(--accent)" },
-  ".cm-gutters": { backgroundColor: "var(--editor-bg)", color: "var(--muted)", border: "none" },
-  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--active-line)" },
-  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-    backgroundColor: "var(--selection) !important",
+// lang-sql gives a function call no tag of its own, so names followed by "(" are
+// marked here, outside strings and comments.
+const functionMark = Decoration.mark({ class: "cm-fn" });
+const functionMatcher = new MatchDecorator({
+  regexp: /\b[A-Za-z_][A-Za-z0-9_]*(?=\s*\()/g,
+  decorate(add, from, to, match, view) {
+    const node = syntaxTree(view.state).resolveInner(from, 1);
+    if (/String|Comment|QuotedIdentifier/.test(node.name)) return;
+    if (/^(IN|AS|ON|AND|OR|NOT|EXISTS|FROM|JOIN|VALUES|USING|OVER|WITH|SELECT|WHERE)$/i.test(match[0])) return;
+    add(from, to, functionMark);
   },
-  ".cm-cursor": { borderLeftColor: "var(--accent)" },
-  ".cm-tooltip": { backgroundColor: "var(--panel)", border: "1px solid var(--border)", color: "var(--fg)" },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--accent)", color: "#fff" },
-  ".cm-completionInfo": { maxWidth: "360px", fontFamily: "var(--sans)", fontSize: "12px" },
-  ".cm-error-mark": { textDecoration: "underline wavy var(--danger)", textUnderlineOffset: "3px" },
+});
+const functionHighlight = ViewPlugin.fromClass(
+  class {
+    constructor(view) { this.decorations = functionMatcher.createDeco(view); }
+    update(u) { this.decorations = functionMatcher.updateDeco(u, this.decorations); }
+  },
+  { decorations: (v) => v.decorations }
+);
+
+// The engine's error position, underlined until the text changes.
+const setError = StateEffect.define();
+const errorMark = Decoration.mark({ class: "cm-error-mark" });
+const errorField = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const e of tr.effects) if (e.is(setError)) return e.value ? Decoration.set([errorMark.range(e.value.from, e.value.to)]) : Decoration.none;
+    return tr.docChanged ? Decoration.none : deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+const theme = EditorView.theme({
+  "&": { height: "100%", fontSize: "14px", backgroundColor: "#fff", color: "#3D4A4E" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "26px" },
+  ".cm-content": { caretColor: "#1F2E61", padding: "8px 0" },
+  ".cm-gutters": { backgroundColor: "#fff", color: "#94A3B8", border: "none", paddingLeft: "6px" },
+  ".cm-activeLine": { backgroundColor: "#F8FAFC" },
+  ".cm-activeLineGutter": { backgroundColor: "#F8FAFC", color: "#5F6B78" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
+    backgroundColor: "rgba(7,121,124,.16) !important",
+  },
+  ".cm-cursor": { borderLeftColor: "#1F2E61", borderLeftWidth: "2px" },
+  ".cm-fn, .cm-fn span": { color: "#07797C !important" },
+  ".cm-foldGutter": { display: "none !important" },
+  ".cm-placeholder": { color: "#5F6B78" },
+  ".cm-tooltip": { backgroundColor: "#fff", border: "1px solid #D9E2E8", borderRadius: "8px", color: "#1F2E61", overflow: "hidden" },
+  ".cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono)", fontSize: "13px" },
+  ".cm-tooltip-autocomplete > ul > li": { padding: "2px 8px !important" },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "#1F2E61", color: "#fff" },
+  ".cm-completionDetail": { color: "#5F6B78", fontStyle: "normal", marginLeft: "8px" },
+  "li[aria-selected] .cm-completionDetail": { color: "#C9D2E0" },
+  ".cm-completionInfo": { maxWidth: "360px", fontFamily: "var(--font-body)", fontSize: "12px" },
+  ".cm-error-mark": { textDecoration: "underline wavy #D50000", textUnderlineOffset: "4px", textDecorationSkipInk: "none" },
+  ".cm-panels": { backgroundColor: "#F8FAFC", color: "#1F2E61", borderColor: "#D9E2E8" },
 });
 
 // Build lang-sql's schema from the catalog: nested {workspace: {namespace: {table: [cols]}}}
@@ -130,13 +183,14 @@ function columnCompletions(datasets) {
   };
 }
 
-export function create(parent, { doc, onRun, onChange }) {
+export function create(parent, { doc, onRun, onChange, onEscape }) {
   const language = new Compartment();
   const extras = new Compartment();
   const runKeys = Prec.highest(
     keymap.of([
       { key: "Mod-Enter", run: () => (onRun(), true) },
       { key: "Shift-Enter", run: () => (onRun(), true) },
+      { key: "Escape", run: () => !!(onEscape && onEscape()) },
     ])
   );
   const view = new EditorView({
@@ -150,8 +204,10 @@ export function create(parent, { doc, onRun, onChange }) {
         language.of(sql({ dialect: OpteryxSQL, upperCaseKeywords: true })),
         extras.of([]),
         syntaxHighlighting(highlight),
+        functionHighlight,
+        errorField,
         theme,
-        placeholder("SELECT … — Ctrl/⌘ + Enter to run"),
+        placeholder("Write a query, then press Run"),
         EditorView.updateListener.of((u) => u.docChanged && onChange && onChange(u.state.doc.toString())),
       ],
     }),
@@ -198,6 +254,28 @@ export function create(parent, { doc, onRun, onChange }) {
           ]),
         ],
       });
+    },
+    // Underline the engine's error position; null clears it.
+    markError(from, to) {
+      const len = view.state.doc.length;
+      if (from === null || from === undefined) return view.dispatch({ effects: setError.of(null) });
+      from = Math.max(0, Math.min(from, len));
+      to = Math.max(from, Math.min(to, len));
+      if (to === from) to = Math.min(len, from + 1);
+      view.dispatch({ effects: setError.of(to > from ? { from, to } : null) });
+    },
+    // Reformat the whole document. Returns false if the formatter could not parse it.
+    format() {
+      const text = view.state.doc.toString();
+      let out;
+      try {
+        out = formatSQL(text, { language: "mysql", keywordCase: "upper", tabWidth: 2, paramTypes: { custom: [] } });
+      } catch (e) {
+        return false;
+      }
+      if (out !== text) view.dispatch({ changes: { from: 0, to: text.length, insert: out } });
+      view.focus();
+      return true;
     },
     focus: () => view.focus(),
   };

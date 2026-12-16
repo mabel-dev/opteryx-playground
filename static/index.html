@@ -4,100 +4,122 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Opteryx Playground</title>
-  <meta name="description" content="Run SQL with Opteryx in your browser. No sign-up.">
+  <meta name="description" content="Run SQL with Opteryx in your browser. Free, no sign-in.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <img src="favicon.svg" alt="" width="22" height="22">
-      <span><strong>Opteryx</strong> Playground</span>
-    </div>
-    <div class="actions">
-      <button id="run" class="primary" title="Run (Ctrl/⌘ + Enter)">▶ Run</button>
-      <button id="share" title="Copy a link to this query">Share</button>
-      <a class="link" href="https://opteryx.app" target="_blank" rel="noopener">opteryx.app</a>
-      <a class="link" href="https://github.com/mabel-dev/opteryx" target="_blank" rel="noopener">GitHub</a>
-    </div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-table" viewBox="0 0 16 16"><path fill="currentColor" d="M0 2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm15 2h-4v3h4zm0 4h-4v3h4zm0 4h-4v3h3a1 1 0 0 0 1-1zm-5 3v-3H6v3zm-5 0v-3H1v2a1 1 0 0 0 1 1zm-4-4h4V8H1zm0-4h4V4H1zm5-3v3h4V4zm4 4H6v3h4z"/></symbol>
+    <symbol id="i-caret" viewBox="0 0 16 16"><path fill="currentColor" d="M6 4l5 4-5 4z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 512 512"><path fill="none" stroke="currentColor" stroke-width="40" d="M256 48C141 48 48 141 48 256s93 208 208 208 208-93 208-208S371 48 256 48z"/><path fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" d="M352 176L217.6 336 160 272"/></symbol>
+    <symbol id="i-error" viewBox="0 0 512 512"><path fill="none" stroke="currentColor" stroke-width="40" d="M256 48C141 48 48 141 48 256s93 208 208 208 208-93 208-208S371 48 256 48z"/><path fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" d="M320 192L192 320M192 192l128 128"/></symbol>
+    <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></symbol>
+    <symbol id="i-play" viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5v11l9-5.5z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 16 16"><rect fill="currentColor" x="3.5" y="3.5" width="9" height="9" rx="1.5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M2 4h12M2 8h12M2 12h12"/></symbol>
+    <symbol id="i-down" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M4 6l4 4 4-4"/></symbol>
+  </svg>
+
+  <header class="site">
+    <a class="brand" href="./" aria-label="Opteryx Playground, home">
+      <img src="opteryx-icon.svg" alt="" width="30" height="30">
+      <span class="word"><span class="o">Opteryx</span> <span class="p">Playground</span></span>
+    </a>
+    <span class="badge">Free · no sign-in</span>
+    <span class="grow"></span>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <a href="https://docs.opteryx.app/" target="_blank" rel="noopener">Docs</a>
+      <a href="https://docs.opteryx.app/docs/reference/sql/supported-sql" target="_blank" rel="noopener">SQL reference</a>
+      <a href="https://github.com/mabel-dev/opteryx" target="_blank" rel="noopener"><svg class="ic"><use href="#i-github"/></svg>GitHub</a>
+    </nav>
+    <button class="icon-btn nav-toggle" id="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <a class="btn primary cta" data-cta href="https://opteryx.app/" target="_blank" rel="noopener">Use your own data →</a>
   </header>
 
-  <main class="layout">
-    <aside class="sidebar">
-      <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="catalog" class="active">Catalog</button>
-        <button role="tab" data-tab="examples">Examples</button>
-        <button role="tab" data-tab="help">Help</button>
-      </nav>
+  <main class="page">
+    <aside class="card sidebar" id="sidebar" aria-label="Datasets, examples and help">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-datasets" aria-controls="panel-datasets" aria-selected="true">Datasets</button>
+        <button role="tab" id="tab-examples" aria-controls="panel-examples" aria-selected="false" tabindex="-1">Examples</button>
+        <button role="tab" id="tab-help" aria-controls="panel-help" aria-selected="false" tabindex="-1">Help</button>
+        <span class="grow"></span>
+        <button class="icon-btn close-overlay" id="close-sidebar" aria-label="Close">✕</button>
+      </div>
 
-      <section class="panel" id="panel-catalog">
-        <input id="catalog-filter" type="search" placeholder="Filter tables and columns" autocomplete="off">
-        <div id="catalog-tree" class="tree"><p class="muted pad">Loading the catalog…</p></div>
+      <section class="panel" id="panel-datasets" role="tabpanel" aria-labelledby="tab-datasets">
+        <input id="catalog-filter" class="input" type="search" placeholder="Filter datasets and columns" aria-label="Filter datasets and columns" autocomplete="off">
+        <div id="catalog-tree" class="tree"><p class="muted">Loading the datasets…</p></div>
       </section>
 
-      <section class="panel hidden" id="panel-examples">
+      <section class="panel" id="panel-examples" role="tabpanel" aria-labelledby="tab-examples" hidden>
         <ul id="examples" class="examples"></ul>
       </section>
 
-      <section class="panel hidden" id="panel-help">
-        <details open>
-          <summary>Getting started</summary>
-          <div class="pad prose">
-            <p>Write SQL in the editor and press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>. With text selected, only the selection runs.</p>
-            <p>Tables live under <code>public</code>: try <code>public.astronomy.planets</code>. Click a table in <em>Catalog</em> to insert its name, or <em>preview</em> to see some rows.</p>
-            <p>The engine also ships sample data such as <code>$planets</code>, and <code>SHOW COLUMNS FROM &lt;table&gt;</code> describes any table.</p>
-            <p>Your query is kept in the page address, so <em>Share</em> gives a link anyone can open. Nothing is stored on the server.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Keyboard</summary>
-          <table class="keys pad">
-            <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></td><td>Run</td></tr>
-            <tr><td><kbd>Ctrl</kbd> + <kbd>Space</kbd></td><td>Autocomplete</td></tr>
-            <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>/</kbd></td><td>Comment line</td></tr>
-            <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>F</kbd></td><td>Find</td></tr>
-            <tr><td><kbd>Tab</kbd></td><td>Indent</td></tr>
-          </table>
-        </details>
-        <details>
-          <summary>Playground limits</summary>
-          <ul id="limits" class="pad prose"></ul>
-        </details>
-        <details>
-          <summary>Opteryx SQL in brief</summary>
-          <div class="pad prose">
-            <p>Opteryx is a SQL engine for querying data where it lives: Parquet, Iceberg and more. Its dialect is close to Postgres and MySQL, with some differences:</p>
-            <ul>
-              <li>Names are <code>workspace.namespace.table</code>.</li>
-              <li>Quote identifiers with <code>"double quotes"</code> or <code>`backticks`</code>, strings with <code>'single quotes'</code>.</li>
-              <li><code>ILIKE</code>, <code>RLIKE</code> and <code>SIMILAR TO</code> match text.</li>
-              <li><code>EXPLAIN</code> shows a query's plan.</li>
-            </ul>
-            <p>Full reference: <a href="https://opteryx.app" target="_blank" rel="noopener">opteryx.app</a>.</p>
-          </div>
-        </details>
-        <details open>
-          <summary>Functions</summary>
-          <input id="fn-filter" type="search" placeholder="Search functions" autocomplete="off">
-          <div id="functions" class="functions"><p class="muted pad">Loading…</p></div>
-        </details>
+      <section class="panel prose" id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+        <h3>Running a query</h3>
+        <p>Write SQL in the editor and press <b>Run</b>, or <kbd class="mod">⌘</kbd> <kbd>↵</kbd>. With text selected, only the selection runs. <kbd>Esc</kbd> stops a running query.</p>
+        <h3>The data</h3>
+        <p>The tables under <code>public.astronomy</code> are public sample data, read-only. The engine also ships its own samples, such as <code>$planets</code>.</p>
+        <h3>Saving and sharing</h3>
+        <p>Nothing is saved on the server. Your query is kept in the page address, so <b>Share</b> copies a link that opens it.</p>
+        <h3>Limits</h3>
+        <ul id="limits"></ul>
+        <h3>Keyboard</h3>
+        <table class="keys">
+          <tr><td><kbd class="mod">⌘</kbd> <kbd>↵</kbd></td><td>Run</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Stop</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>Space</kbd></td><td>Autocomplete</td></tr>
+          <tr><td><kbd class="mod">⌘</kbd> <kbd>/</kbd></td><td>Comment a line</td></tr>
+          <tr><td><kbd class="mod">⌘</kbd> <kbd>F</kbd></td><td>Find</td></tr>
+        </table>
+        <h3>Functions</h3>
+        <input id="fn-filter" class="input" type="search" placeholder="Search functions" aria-label="Search functions" autocomplete="off">
+        <div id="functions" class="functions"><p class="muted">Loading…</p></div>
+        <p><a href="https://docs.opteryx.app/docs/reference/sql/supported-sql" target="_blank" rel="noopener">SQL reference</a></p>
       </section>
-    </aside>
 
-    <section class="work">
-      <div id="editor" class="editor"></div>
-      <div class="splitter" id="splitter" title="Drag to resize"></div>
-      <div class="results">
-        <div class="statusbar">
-          <span id="status" class="muted">Ready.</span>
-          <span class="spacer"></span>
-          <button id="copy-csv" class="small" disabled>Copy CSV</button>
-          <button id="copy-tsv" class="small" disabled>Copy TSV</button>
-        </div>
-        <div id="output" class="output">
-          <div class="empty muted">Run a query to see results here.</div>
-        </div>
+      <div class="promo">
+        <div class="promo-title">Query your own files</div>
+        <p>Opteryx runs this SQL over Parquet, CSV and JSON where they already live.</p>
+        <a data-cta href="https://opteryx.app/" target="_blank" rel="noopener">Start free on opteryx.app →</a>
       </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <section class="work" aria-label="Query and results">
+      <div class="card editor-card" id="editor-card">
+        <div class="toolbar">
+          <button class="btn secondary datasets-btn" id="open-sidebar" aria-controls="sidebar" aria-expanded="false">Datasets</button>
+          <span class="label">Query</span>
+          <span class="grow"></span>
+          <button class="btn secondary" id="format" title="Reformat the query">Format</button>
+          <button class="btn secondary" id="share" title="Copy a link to this query">Share</button>
+          <button class="btn primary run" id="run"><span class="run-icon"><svg class="ic"><use href="#i-play"/></svg></span><span class="run-text">Run</span><span class="kbd" id="run-kbd">⌘↵</span></button>
+        </div>
+        <div id="editor" class="editor"></div>
+      </div>
+      <div class="splitter" id="splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the editor" tabindex="0"></div>
+      <div class="card results-card">
+        <div class="statusrow">
+          <div id="status" class="status"><span class="muted">Run a query to see results here.</span></div>
+          <span class="grow"></span>
+          <div class="menu-wrap">
+            <button class="btn secondary small" id="copy-btn" aria-haspopup="menu" aria-expanded="false" disabled>Copy as <svg class="ic"><use href="#i-down"/></svg></button>
+            <div class="menu" id="copy-menu" role="menu" hidden>
+              <button role="menuitem" data-copy="csv">CSV</button>
+              <button role="menuitem" data-copy="tsv">TSV</button>
+              <button role="menuitem" data-copy="md">Markdown</button>
+              <button role="menuitem" data-copy="json">JSON</button>
+            </div>
+          </div>
+          <button class="btn secondary small" id="download" disabled>Download</button>
+        </div>
+        <div id="output" class="output"></div>
+      </div>
+      <div class="sr-only" aria-live="polite" id="announce"></div>
     </section>
   </main>
 

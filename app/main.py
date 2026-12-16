@@ -65,6 +65,13 @@ async def security_headers(request: Request, call_next):
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    # The page's files keep their names across releases: revalidate them (cheap,
+    # by ETag) so a new release is picked up at once. Fonts never change.
+    path = request.url.path
+    if not path.startswith("/api/") and not path.startswith("/fonts/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    elif path.startswith("/fonts/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
 
 
