@@ -11,7 +11,11 @@ import re
 
 from app.config import settings
 
-ALLOWED_LEADING = ("SELECT", "WITH", "EXPLAIN", "SHOW", "DESCRIBE", "DESC", "VALUES", "(")
+ALLOWED_LEADING = ("SELECT", "WITH", "EXPLAIN", "SHOW", "VALUES", "(")
+
+# Opteryx has no DESCRIBE: the engine parses it as EXPLAIN TABLE and refuses it with
+# an error that does not say what to write instead. SHOW COLUMNS FROM does the job.
+_DESCRIBE = re.compile(r"^(?:DESCRIBE|DESC)\s+(?:TABLE\s+)?(\S+)?", re.IGNORECASE)
 
 # READ_CSV, READ_PARQUET, READ_JSONL ... take a path or URL straight from the SQL
 # and fetch it while BINDING, before any plan-time check can see it.
@@ -79,10 +83,17 @@ def check(sql: str) -> str:
         raise StatementRejected("The playground runs one statement at a time.")
 
     leading = body.split(None, 1)[0].upper()
+    if leading in ("DESCRIBE", "DESC"):
+        match = _DESCRIBE.match(body)
+        table = match.group(1) if match and match.group(1) else "<table>"
+        raise StatementRejected(
+            f"Opteryx has no DESCRIBE. To list a table's columns, run "
+            f"SHOW COLUMNS FROM {table}"
+        )
     if not leading.startswith(ALLOWED_LEADING):
         raise StatementRejected(
             "The playground is read-only: statements must start with "
-            "SELECT, WITH, EXPLAIN, SHOW or DESCRIBE."
+            "SELECT, WITH, EXPLAIN or SHOW."
         )
     if _READ_FUNCTION.search(bare):
         raise StatementRejected(

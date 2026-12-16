@@ -41,7 +41,8 @@ Every visitor runs arbitrary SQL as `opteryx-sandbox@mabeldev.iam.gserviceaccoun
 2. **Engine.** `ALLOW_LOCAL_READS=0` (set by `app/engine.py` before opteryx is
    imported, and asserted). Without it, `read_csv('/etc/hosts')` reads the
    container's files.
-3. **Server.** One statement; must start with SELECT/WITH/EXPLAIN/SHOW/DESCRIBE;
+3. **Server.** One statement; must start with SELECT/WITH/EXPLAIN/SHOW (DESCRIBE,
+   which the engine lacks, is refused with a pointer to SHOW COLUMNS FROM);
    `READ_*` table functions refused; and at plan time every scanned relation must
    be `public.*` or a built-in `$` dataset.
 4. **Network.** Egress is Direct VPC, `all-traffic`, into `sandbox-vpc`

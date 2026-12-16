@@ -35,8 +35,24 @@ def test_allowed(sql):
         'SELECT * FROM "read_csv"(\'/etc/hosts\')',
         "SELECT * FROM read_jsonl/**/('x')",
         "x" * 30_000,
+        "DESCRIBE public.astronomy.planets",
     ],
 )
 def test_rejected(sql):
     with pytest.raises(StatementRejected):
         check(sql)
+
+
+@pytest.mark.parametrize(
+    ("sql", "table"),
+    [
+        ("DESCRIBE public.astronomy.planets", "public.astronomy.planets"),
+        ("desc $planets;", "$planets"),
+        ("DESCRIBE TABLE public.astronomy.moons", "public.astronomy.moons"),
+        ("DESCRIBE", "<table>"),
+    ],
+)
+def test_describe_points_at_show_columns(sql, table):
+    with pytest.raises(StatementRejected, match="SHOW COLUMNS FROM") as exc:
+        check(sql)
+    assert str(exc.value).endswith(f"SHOW COLUMNS FROM {table}")
