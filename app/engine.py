@@ -33,7 +33,7 @@ from app.config import settings  # noqa: E402
 if opteryx.config.ALLOW_LOCAL_READS:
     raise RuntimeError("ALLOW_LOCAL_READS is on: app.engine must be the first import of opteryx")
 
-logger = logging.getLogger("opteryx.sandbox")
+logger = logging.getLogger("opteryx.playground")
 
 _registered = False
 
@@ -180,7 +180,7 @@ def run(sql: str) -> dict:
     """Execute one statement. Returns a response body plus an HTTP status."""
     register()
     started = time.perf_counter()
-    query_session = opteryx.session(user="sandbox", query_id=str(uuid.uuid4()))
+    query_session = opteryx.session(user="playground", query_id=str(uuid.uuid4()))
     _lower_row_limit(query_session)
     _install_plan_checks(query_session)
 
@@ -243,7 +243,7 @@ def functions() -> list[dict]:
     """The engine's function list: name, kind, summary."""
     register()
     out: list[dict] = []
-    session = opteryx.session(user="sandbox", query_id=str(uuid.uuid4()))
+    session = opteryx.session(user="playground", query_id=str(uuid.uuid4()))
     for morsel in session.execute_to_morsels("SHOW FUNCTIONS"):
         out.extend(_jsonable(morsel.to_arrow().to_pylist()))
     return out
@@ -265,7 +265,7 @@ def datasets() -> list[dict]:
             name = f"{settings.workspace}.{'.'.join(identifier)}"
             entry = {"name": name, "columns": []}
             try:
-                session = opteryx.session(user="sandbox", query_id=str(uuid.uuid4()))
+                session = opteryx.session(user="playground", query_id=str(uuid.uuid4()))
                 for morsel in session.execute_to_morsels(f"SELECT * FROM {name} LIMIT 0"):
                     names = [
                         n.decode("utf-8") if isinstance(n, bytes) else str(n)

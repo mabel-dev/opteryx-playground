@@ -25,21 +25,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 COPY --from=mimalloc /mi/libmimalloc.so.3.3 /usr/local/lib/libmimalloc.so.3
 COPY --from=builder /opt/venv /opt/venv
 
-RUN useradd --create-home --shell /bin/bash sandbox
-WORKDIR /home/sandbox
+RUN useradd --create-home --shell /bin/bash playground
+WORKDIR /home/playground
 COPY app ./app
 COPY static ./static
 
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH="/home/sandbox" \
+    PYTHONPATH="/home/playground" \
     ALLOW_LOCAL_READS=0 \
     LD_PRELOAD="/usr/local/lib/libmimalloc.so.3" \
     MIMALLOC_PURGE_DELAY=100 \
     PORT=8080
 
-USER sandbox
+USER playground
 EXPOSE 8080
 # One server process: it holds the rate limiter and owns the worker pool
-# (SANDBOX_WORKERS engine processes, each killable at the deadline).
+# (PLAYGROUND_WORKERS engine processes, each killable at the deadline).
 CMD exec python -m uvicorn app.main:service --host 0.0.0.0 --port ${PORT:-8080} --workers 1

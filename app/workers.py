@@ -16,7 +16,7 @@ import signal
 
 from app.config import settings
 
-logger = logging.getLogger("opteryx.sandbox")
+logger = logging.getLogger("opteryx.playground")
 
 _ctx = mp.get_context("spawn")
 

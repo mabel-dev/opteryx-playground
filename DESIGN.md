@@ -1,6 +1,6 @@
-# opteryx-sandbox: design
+# opteryx-playground: design
 
-A public, anonymous SQL playground for Opteryx at `sandbox.opteryx.app`. Type SQL,
+A public, anonymous SQL playground for Opteryx at `playground.opteryx.app`. Type SQL,
 press Run, see rows. Nothing to sign up for, nothing stored.
 
 It is **not** opteryx-box. The box is "run Opteryx in your own data centre"; this
@@ -15,7 +15,7 @@ browser ──POST /api/query {sql}──▶ Cloud Run (FastAPI, 1 process)
                                      ├─ statement checks
                                      └─ worker process pool ──▶ opteryx-core
                                                                   └─ opteryx-iceberg ──▶ BigLake REST catalog
-                                                                                       └─ gs://opteryx-sandbox-data
+                                                                                       └─ gs://opteryx-playground-data
 ```
 
 - **Stateless and synchronous.** One request runs one statement and returns a
@@ -49,7 +49,7 @@ browser ──POST /api/query {sql}──▶ Cloud Run (FastAPI, 1 process)
 
 ## Isolation: "no access outside the bucket"
 
-Every visitor runs arbitrary SQL as `opteryx-sandbox@mabeldev`, so four layers:
+Every visitor runs arbitrary SQL as `opteryx-playground@mabeldev`, so four layers:
 
 1. **IAM (exists).** The service account has no project roles: only
    `roles/biglake.viewer` on the catalog and `roles/storage.objectViewer` on the
@@ -63,7 +63,7 @@ Every visitor runs arbitrary SQL as `opteryx-sandbox@mabeldev`, so four layers:
 4. **Network egress.** `READ_*` with a public `https://` URL is fetched while
    *binding*, before any plan-time check, so the hard boundary is the network:
    Cloud Run Direct VPC egress, `all-traffic`, into a **new dedicated VPC**
-   (`sandbox-vpc`, one us-east1 subnet, Private Google Access on, **no Cloud
+   (`playground-vpc`, one us-east1 subnet, Private Google Access on, **no Cloud
    NAT**, no firewall allow rules). Google APIs (BigLake, GCS, token minting) are
    reachable; the internet and every other VM in the project are not. A
    dedicated network rather than `default` because `default` is shared with the
@@ -115,8 +115,8 @@ underline, Space Grotesk / IBM Plex Sans / JetBrains Mono.
 - Catalog config is the BigLake block from the box README: REST, `auth: google`,
   no secret; both credential paths (pyiceberg FileIO and opteryx-core's GCS
   reader) use the runtime service account.
-- Cloud Run service **`opteryx-sandbox`** (new), us-east1, 2 vCPU / 4 GiB,
-  min 0, max 5 instances, request timeout 60 s, runs as `opteryx-sandbox@`.
+- Cloud Run service **`opteryx-playground`** (new), us-east1, 2 vCPU / 4 GiB,
+  min 0, max 5 instances, request timeout 60 s, runs as `opteryx-playground@`.
   `sandbox-opteryx-app` and the domain mapping are left alone until this one is
   verified.
 

@@ -24,7 +24,7 @@ from app.workers import Pool
 from app.workers import TimedOut
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-logger = logging.getLogger("opteryx.sandbox")
+logger = logging.getLogger("opteryx.playground")
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 CATALOG_TTL_S = 300

@@ -1,5 +1,5 @@
 {
-  "name": "opteryx-sandbox-ui",
+  "name": "opteryx-playground-ui",
   "private": true,
   "description": "Builds static/vendor/editor.js, the CodeMirror 6 bundle. Run ./build.sh; the output is committed.",
   "devDependencies": {

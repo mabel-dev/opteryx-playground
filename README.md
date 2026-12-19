@@ -1,7 +1,7 @@
 # opteryx-playground
 
 The public Opteryx SQL playground: type SQL, press Run, see rows. No sign-up, no
-stored anything. Meant for `sandbox.opteryx.app`.
+stored anything. Meant for `playground.opteryx.app`.
 
 This is **not** [opteryx-box](https://github.com/mabel-dev/opteryx-box). The box is
 "run Opteryx in your own data centre"; this is "try Opteryx in ten seconds". They
@@ -23,20 +23,20 @@ for the why.
 
 | | default | env | enforced by |
 |---|---|---|---|
-| time per query | 30 s | `SANDBOX_TIMEOUT_S` | the server kills the worker process (the engine does not enforce `max_execution_time`) |
-| data per query | 1 GiB | `SANDBOX_MAX_BYTES` | plan-time refusal on the engine's `billing_bytes` |
-| result rows | 100,000 | `SANDBOX_MAX_ROWS` | the engine's `sql_select_limit`; a visitor cannot `SET` it |
-| rows in the response | 1,000 | `SANDBOX_RESPONSE_ROWS` | the server; `truncated` and the true `row_count` say so |
-| rate | 20/min, burst 5, 1 running, per IP | `SANDBOX_RATE_*`, `SANDBOX_MAX_RUNNING_PER_IP` | the server, in memory, **per instance** |
-| workers per instance | 2 | `SANDBOX_WORKERS` | the server; `503` after `SANDBOX_QUEUE_WAIT_S` |
+| time per query | 30 s | `PLAYGROUND_TIMEOUT_S` | the server kills the worker process (the engine does not enforce `max_execution_time`) |
+| data per query | 1 GiB | `PLAYGROUND_MAX_BYTES` | plan-time refusal on the engine's `billing_bytes` |
+| result rows | 100,000 | `PLAYGROUND_MAX_ROWS` | the engine's `sql_select_limit`; a visitor cannot `SET` it |
+| rows in the response | 1,000 | `PLAYGROUND_RESPONSE_ROWS` | the server; `truncated` and the true `row_count` say so |
+| rate | 20/min, burst 5, 1 running, per IP | `PLAYGROUND_RATE_*`, `PLAYGROUND_MAX_RUNNING_PER_IP` | the server, in memory, **per instance** |
+| workers per instance | 2 | `PLAYGROUND_WORKERS` | the server; `503` after `PLAYGROUND_QUEUE_WAIT_S` |
 
 ## Isolation
 
-Every visitor runs arbitrary SQL as `opteryx-sandbox@mabeldev.iam.gserviceaccount.com`.
+Every visitor runs arbitrary SQL as `opteryx-playground@mabeldev.iam.gserviceaccount.com`.
 
 1. **IAM.** No project roles. `roles/biglake.viewer` on the catalog
-   `opteryx-sandbox-data` and `roles/storage.objectViewer` on
-   `gs://opteryx-sandbox-data`, nothing else. **The bucket must only ever hold
+   `opteryx-playground-data` and `roles/storage.objectViewer` on
+   `gs://opteryx-playground-data`, nothing else. **The bucket must only ever hold
    playground data. Never grant the account more.**
 2. **Engine.** `ALLOW_LOCAL_READS=0` (set by `app/engine.py` before opteryx is
    imported, and asserted). Without it, `read_csv('/etc/hosts')` reads the
@@ -45,8 +45,8 @@ Every visitor runs arbitrary SQL as `opteryx-sandbox@mabeldev.iam.gserviceaccoun
    which the engine lacks, is refused with a pointer to SHOW COLUMNS FROM);
    `READ_*` table functions refused; and at plan time every scanned relation must
    be `public.*` or a built-in `$` dataset.
-4. **Network.** Egress is Direct VPC, `all-traffic`, into `sandbox-vpc`
-   (subnet `sandbox-us-east1`, 10.210.0.0/24, Private Google Access, **no Cloud NAT,
+4. **Network.** Egress is Direct VPC, `all-traffic`, into `playground-vpc`
+   (subnet `playground-us-east1`, 10.210.0.0/24, Private Google Access, **no Cloud NAT,
    no firewall allow rules**). Google APIs are reachable; the internet and the
    fleet's VMs are not. This is what stops `READ_PARQUET('https://…')`, which the
    engine fetches while binding, before any plan-time check.
@@ -54,7 +54,7 @@ Every visitor runs arbitrary SQL as `opteryx-sandbox@mabeldev.iam.gserviceaccoun
 ## Data
 
 The `public` workspace is the BigLake Iceberg REST catalog
-`projects/mabeldev/catalogs/opteryx-sandbox-data` over `gs://opteryx-sandbox-data`
+`projects/mabeldev/catalogs/opteryx-playground-data` over `gs://opteryx-playground-data`
 (us-east1). Today: `public.astronomy.{planets, moons, stars, exoplanets, moon_orbits}`.
 No catalog secret: pyiceberg's `google` auth and opteryx-core's GCS reader both use
 the runtime service account. To add a dataset, follow "Adding a dataset" in the
@@ -82,7 +82,7 @@ Without `gcloud auth application-default login` or a key file, catalog reads
 
 ```bash
 .venv/bin/python -m pytest                        # unit tests
-SANDBOX_LIVE_TESTS=1 .venv/bin/python -m pytest   # + the real catalog, every example query
+PLAYGROUND_LIVE_TESTS=1 .venv/bin/python -m pytest   # + the real catalog, every example query
 ```
 
 ## The editor bundle
@@ -94,12 +94,12 @@ changing `ui/editor.js`.
 ## Deploy
 
 ```bash
-gcloud run deploy opteryx-sandbox --project mabeldev --region us-east1 --source . \
-  --service-account opteryx-sandbox@mabeldev.iam.gserviceaccount.com \
+gcloud run deploy opteryx-playground --project mabeldev --region us-east1 --source . \
+  --service-account opteryx-playground@mabeldev.iam.gserviceaccount.com \
   --allow-unauthenticated --cpu 2 --memory 4Gi --concurrency 16 \
   --min-instances 0 --max-instances 5 --timeout 60 --cpu-boost --no-cpu-throttling \
-  --network sandbox-vpc --subnet sandbox-us-east1 --vpc-egress all-traffic \
-  --set-env-vars SANDBOX_WORKERS=2 --labels purpose=sandbox-playground
+  --network playground-vpc --subnet playground-us-east1 --vpc-egress all-traffic \
+  --set-env-vars PLAYGROUND_WORKERS=2 --labels purpose=playground
 ```
 
 `--max-instances` is a cost cap, not a correctness requirement: nothing is shared

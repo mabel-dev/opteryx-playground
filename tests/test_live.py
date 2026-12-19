@@ -1,6 +1,6 @@
 """Against the real playground catalog. Needs Google credentials that can read it.
 
-Skipped unless SANDBOX_LIVE_TESTS=1. Off Cloud Run with a key file, also set
+Skipped unless PLAYGROUND_LIVE_TESTS=1. Off Cloud Run with a key file, also set
 CATALOG_PROPERTIES with a cloud-platform scope (see app/config.py).
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("SANDBOX_LIVE_TESTS") != "1", reason="set SANDBOX_LIVE_TESTS=1"
+    os.environ.get("PLAYGROUND_LIVE_TESTS") != "1", reason="set PLAYGROUND_LIVE_TESTS=1"
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +74,7 @@ def test_response_is_capped(engine):
     assert body["row_count"] == 5000 and len(body["rows"]) == 1000 and body["truncated"]
 
 
-@pytest.mark.parametrize("example", _examples() if os.environ.get("SANDBOX_LIVE_TESTS") == "1" else [],
+@pytest.mark.parametrize("example", _examples() if os.environ.get("PLAYGROUND_LIVE_TESTS") == "1" else [],
                          ids=lambda e: re.sub(r"\W+", "_", e["title"]))
 def test_examples_run(engine, example):
     result = engine.run(example["sql"])
