@@ -93,14 +93,33 @@ changing `ui/editor.js`.
 
 ## Deploy
 
-```bash
-gcloud run deploy opteryx-playground --project mabeldev --region us-east1 --source . \
-  --service-account opteryx-playground@mabeldev.iam.gserviceaccount.com \
-  --allow-unauthenticated --cpu 2 --memory 4Gi --concurrency 16 \
-  --min-instances 0 --max-instances 5 --timeout 60 --cpu-boost --no-cpu-throttling \
-  --network playground-vpc --subnet playground-us-east1 --vpc-egress all-traffic \
-  --set-env-vars PLAYGROUND_WORKERS=2 --labels purpose=playground
-```
+Like every fleet service: every push to `main` deploys, through
+[`.github/workflows/deploy.yaml`](.github/workflows/deploy.yaml). The tests run, then the
+workflow authenticates as `gh-deploy` through the `github` workload identity pool, builds
+the image, runs the CVE gate, pushes to Artifact Registry
+(`cloud-run-source-deploy/opteryx-playground`), deploys the Cloud Run service
+`opteryx-playground` and records the SBOM. Re-run a deploy without a commit from the
+Actions tab (`workflow_dispatch`). Never deploy from a laptop.
 
-`--max-instances` is a cost cap, not a correctness requirement: nothing is shared
-between instances except that the rate limit is per instance.
+The workflow declares every setting the isolation depends on (runtime account, VPC
+egress, limits), so a deploy cannot drift from this README. `--max-instances` is a cost
+cap, not a correctness requirement: nothing is shared between instances except that the
+rate limit is per instance.
+
+One-time grants the workflow needs, made by hand: `roles/iam.workloadIdentityUser` on
+`gh-deploy@` for `attribute.repository/mabel-dev/opteryx-playground`, and
+`roles/iam.serviceAccountUser` on `opteryx-playground@` for `gh-deploy@`.
+
+## Usage
+
+Every `POST /api/query` writes one structured log line (`app/usage.py`), whatever the
+outcome: `ok`, `rejected`, `rate_limited`, `busy`, `timeout`, or the engine's error kind.
+It carries the status, time taken, rows, bytes processed, the first keyword, the
+statement's length and a 16-hex-digit hash of it, and whether it is one of the built-in
+examples (and which). **Never the SQL text, and never the visitor's IP**: Cloud Run's own
+request log already holds the IP, under its own retention.
+
+- Logs Explorer: `resource.labels.service_name="opteryx-playground"
+  jsonPayload.event="playground.query"`.
+- Metrics Explorer: the log-based counter `logging/user/playground/queries`, labelled
+  by `outcome` and `example`.

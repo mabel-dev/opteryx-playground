@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app import statement
+from app import usage
 from app.config import settings
 from app.ratelimit import client_ip
 from app.ratelimit import limiter
@@ -88,11 +89,13 @@ async def query(body: Query, request: Request):
     try:
         sql = statement.check(body.sql)
     except statement.StatementRejected as exc:
+        usage.record("rejected", 400, body.sql)
         return _error(400, str(exc), "rejected")
 
     ip = client_ip(request)
     wait = limiter.acquire(ip)
     if wait is not None:
+        usage.record("rate_limited", 429, sql)
         return _error(
             429,
             f"Slow down a little: the playground allows {settings.rate_per_minute:g} queries "
@@ -105,9 +108,11 @@ async def query(body: Query, request: Request):
     try:
         result = await pool.call("run", sql)
     except Busy:
+        usage.record("busy", 503, sql, started)
         return _error(503, "The playground is busy. Try again in a moment.", "busy",
                       headers={"Retry-After": "5"})
     except TimedOut:
+        usage.record("timeout", 408, sql, started)
         return _error(
             408,
             f"The query ran for more than {settings.timeout_s:g} seconds, the playground's limit, "
@@ -117,12 +122,12 @@ async def query(body: Query, request: Request):
     finally:
         limiter.release(ip)
 
-    logger.info(
-        "query status=%s ms=%.0f rows=%s",
-        result["status"],
-        (time.monotonic() - started) * 1000,
-        result["body"].get("row_count") if isinstance(result["body"], dict) else None,
-    )
+    body_out = result["body"]
+    if result["status"] == 200:
+        outcome = "ok"
+    else:
+        outcome = body_out.get("kind", "error") if isinstance(body_out, dict) else "error"
+    usage.record(str(outcome), result["status"], sql, started, body_out)
     return JSONResponse(result["body"], status_code=result["status"])
 
 

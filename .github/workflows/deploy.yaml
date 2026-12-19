@@ -1,0 +1,123 @@
+name: Deploy
+
+# Every push to main deploys, the same way as every fleet service: authenticate as
+# gh-deploy through the GitHub workload identity pool, build, CVE-gate, push to
+# Artifact Registry, deploy to Cloud Run, record the SBOM (opteryx.app#583).
+#
+# Unlike upload's `services update --image`, this is a full `run deploy`: every
+# setting the playground's isolation depends on (runtime identity, VPC egress,
+# limits) is declared here, so a deploy cannot leave the service in a state the
+# README does not describe.
+
+on:
+  push:
+    branches: [main]
+  # Re-run a deploy without a commit (e.g. after fixing the deploy identity's access).
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+# One deploy at a time, never cancelled part-way.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: mabeldev
+  REGION: us-east1
+  IMAGE: us-east1-docker.pkg.dev/mabeldev/cloud-run-source-deploy/opteryx-playground
+  CLOUD_RUN_SERVICE: opteryx-playground
+  RUNTIME_SERVICE_ACCOUNT: opteryx-playground@mabeldev.iam.gserviceaccount.com
+  WORKLOAD_IDENTITY_PROVIDER: projects/762690895289/locations/global/workloadIdentityPools/github/providers/github
+  DEPLOY_SERVICE_ACCOUNT: gh-deploy@mabeldev.iam.gserviceaccount.com
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install
+        run: |
+          uv venv -p 3.14 .venv
+          uv pip install --prerelease=allow --python .venv/bin/python -r pyproject.toml pytest httpx
+
+      - name: Test
+        # No catalog credentials here: the live tests skip, the rest use built-in data.
+        run: .venv/bin/python -m pytest -q
+
+  deploy:
+    name: Build, push, deploy
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Docker login to Artifact Registry
+        # Log in with the federated access token explicitly: the gcloud credential helper does
+        # not reliably pick up WIF tokens (same as jobs.opteryx).
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - name: Build
+        run: docker build -t "$IMAGE:${GITHUB_SHA}" .
+
+      - name: CVE gate
+        # Before the push: an image carrying a blocked CVE never reaches the registry.
+        # kev-remote: a CISA KEV CVE reachable over the network with no user interaction.
+        uses: mabel-dev/optyk-cve-gate@11205d17595e57a4e5a7dc9504ae43b0948d85b6 # v1.2.0
+        with:
+          target: docker:${{ env.IMAGE }}:${{ github.sha }}
+          rules: kev-remote
+
+      - name: Push
+        run: docker push "$IMAGE:${GITHUB_SHA}"
+
+      - name: Deploy to Cloud Run
+        # Isolation (README "Isolation"): runs as the no-roles playground account, all
+        # egress into playground-vpc (Google APIs only, no internet).
+        run: |
+          gcloud run deploy "$CLOUD_RUN_SERVICE" \
+            --image="$IMAGE:${GITHUB_SHA}" \
+            --region="$REGION" \
+            --project="$PROJECT_ID" \
+            --service-account="$RUNTIME_SERVICE_ACCOUNT" \
+            --allow-unauthenticated \
+            --port=8080 \
+            --cpu=2 --memory=4Gi --concurrency=16 \
+            --min-instances=0 --max-instances=5 --timeout=60 \
+            --cpu-boost --no-cpu-throttling \
+            --network=playground-vpc --subnet=playground-us-east1 --vpc-egress=all-traffic \
+            --set-env-vars=PLAYGROUND_WORKERS=2 \
+            --update-labels="purpose=playground,managed-by=github-actions,commit-sha=${GITHUB_SHA}" \
+            --quiet
+
+      - name: Record SBOM (opteryx.app#583)
+        uses: mabel-dev/.github/actions/sbom-record@4224446924235868654c27323d8bcde1a483a4bb
+        with:
+          image: ${{ env.IMAGE }}:${{ github.sha }}
+          workload: //run.googleapis.com/projects/${{ env.PROJECT_ID }}/locations/${{ env.REGION }}/services/${{ env.CLOUD_RUN_SERVICE }}
