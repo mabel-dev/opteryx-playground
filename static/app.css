@@ -82,10 +82,12 @@ header.site {
   position: relative; z-index: 20;
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-.brand img { display: block; border-radius: 6px; }
-.word { font: 19px var(--font-display); white-space: nowrap; }
-.word .o { font-weight: 600; color: var(--navy); }
-.word .p { font-weight: 400; color: var(--muted); }
+/* The lockup the docs site uses: a 24px mark, then "Opteryx" in the display face and
+   the lowercase product name in the body face, both 17px. */
+.brand img { display: block; width: 24px; height: 24px; flex: none; }
+.word { font-size: 17px; line-height: 1; white-space: nowrap; }
+.word .o { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; color: var(--navy); }
+.word .p { font-family: var(--font-body); font-weight: 400; color: var(--muted); }
 .badge {
   font-size: 12px; font-weight: 500; color: var(--teal);
   background: var(--pale-teal); border: 1px solid #CDE7E5; border-radius: 999px;
