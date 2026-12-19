@@ -73,6 +73,68 @@ ORDER BY m.mean_radius_km DESC
 LIMIT 15`,
   },
   {
+    title: "Rank planets within each system (window function)",
+    description: "RANK() OVER (PARTITION BY …) orders planets by mass inside each star system.",
+    sql: `SELECT hostname, pl_name, pl_bmasse,
+       RANK() OVER (PARTITION BY hostname ORDER BY pl_bmasse DESC) AS mass_rank
+FROM public.astronomy.exoplanets
+WHERE default_flag = 1 AND sy_pnum >= 5 AND pl_bmasse IS NOT NULL
+ORDER BY hostname, mass_rank`,
+  },
+  {
+    title: "Running total with a CTE and LAG",
+    description: "A WITH clause, a cumulative SUM() OVER and year-on-year change with LAG().",
+    sql: `WITH per_year AS (
+  SELECT disc_year, COUNT(*) AS discovered
+  FROM public.astronomy.exoplanets
+  WHERE default_flag = 1
+  GROUP BY disc_year
+)
+SELECT disc_year, discovered,
+       SUM(discovered) OVER (ORDER BY disc_year) AS running_total,
+       discovered - LAG(discovered) OVER (ORDER BY disc_year) AS change
+FROM per_year
+ORDER BY disc_year`,
+  },
+  {
+    title: "Bucket rows with CASE",
+    description: "Classify exoplanets by mass with CASE, then aggregate each class.",
+    sql: `SELECT CASE
+         WHEN pl_bmasse < 2 THEN 'Earth-like'
+         WHEN pl_bmasse < 10 THEN 'Super-Earth'
+         WHEN pl_bmasse < 50 THEN 'Neptune-like'
+         ELSE 'Gas giant'
+       END AS size_class,
+       COUNT(*) AS planets,
+       ROUND(MEDIAN(pl_orbper), 1) AS median_orbit_days
+FROM public.astronomy.exoplanets
+WHERE default_flag = 1 AND pl_bmasse IS NOT NULL
+GROUP BY size_class
+ORDER BY planets DESC`,
+  },
+  {
+    title: "Median and HAVING",
+    description: "MEDIAN() per group, keeping only groups with ten or more rows.",
+    sql: `SELECT discoverymethod,
+       COUNT(*) AS planets,
+       ROUND(MEDIAN(sy_dist), 1) AS median_distance_pc,
+       ROUND(MAX(sy_dist), 1) AS farthest_pc
+FROM public.astronomy.exoplanets
+WHERE default_flag = 1 AND sy_dist IS NOT NULL
+GROUP BY discoverymethod
+HAVING COUNT(*) >= 10
+ORDER BY median_distance_pc DESC`,
+  },
+  {
+    title: "See the query plan (EXPLAIN)",
+    description: "How the engine will run an aggregation over Parquet, without running it.",
+    sql: `EXPLAIN
+SELECT discoverymethod, COUNT(*)
+FROM public.astronomy.exoplanets
+WHERE disc_year > 2015
+GROUP BY discoverymethod`,
+  },
+  {
     title: "Most eccentric moon orbits",
     description: "The moons with the least circular orbits.",
     sql: `SELECT satellite, planet, eccentricity, inclination_deg, period_days

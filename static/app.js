@@ -50,7 +50,17 @@
       return null;
     }
   };
+  // #q= is what Share writes (base64url). #sql= takes plain percent-encoded SQL,
+  // so docs can link "Try it" to a query without a base64 step.
   const fromHash = () => {
+    const raw = location.hash.match(/[#&]sql=([^&]*)/);
+    if (raw) {
+      try {
+        return decodeURIComponent(raw[1]);
+      } catch (e) {
+        return null;
+      }
+    }
     const m = location.hash.match(/[#&]q=([^&]*)/);
     return m ? decode(m[1]) : null;
   };
@@ -462,6 +472,15 @@
     li.appendChild(b);
     exampleList.appendChild(li);
   }
+
+  // The intro in the empty results pane links to examples by title.
+  $$("[data-example]").forEach((b) => {
+    const ex = window.PLAYGROUND_EXAMPLES.find((e) => e.title === b.dataset.example);
+    if (!ex) return;
+    b.addEventListener("click", () => {
+      if (replaceQuery(ex.sql)) run();
+    });
+  });
 
   // ---- datasets ----------------------------------------------------------------
   let datasets = [];

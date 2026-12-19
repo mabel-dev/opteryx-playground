@@ -24,7 +24,9 @@ browser ──POST /api/query {sql}──▶ Cloud Run (FastAPI, 1 process)
   freely (no `--max-instances 1`; a cost cap of a few instances instead).
 - **No login.** Anonymous, rate limited per client IP.
 - **Shareable queries without storage.** The editor's SQL lives in the URL
-  fragment (`#q=…`), so a link *is* the query.
+  fragment (`#q=…`), so a link *is* the query. `#q=` is base64url (what Share
+  writes); `#sql=` takes plain percent-encoded SQL, for hand-written "Try it"
+  links from the docs, e.g. `https://playground.opteryx.app/#sql=SELECT%20*%20FROM%20%24planets`.
 
 ## API
 

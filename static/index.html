@@ -3,8 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Opteryx Playground</title>
-  <meta name="description" content="Run SQL with Opteryx in your browser. Free, no sign-in.">
+  <title>Opteryx Playground: run SQL in your browser</title>
+  <meta name="description" content="Try the Opteryx SQL engine in your browser: joins, window functions, CTEs and aggregates over Parquet sample data. Free, no install, no sign-in.">
+  <link rel="canonical" href="https://playground.opteryx.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://playground.opteryx.app/">
+  <meta property="og:title" content="Opteryx Playground: run SQL in your browser">
+  <meta property="og:description" content="Try the Opteryx SQL engine with nothing to install: joins, window functions and aggregates over public sample data.">
+  <meta name="twitter:card" content="summary">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "WebApplication", "name": "Opteryx Playground",
+   "url": "https://playground.opteryx.app/", "applicationCategory": "DeveloperApplication",
+   "operatingSystem": "Any (web browser)", "isAccessibleForFree": true,
+   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+   "description": "An interactive SQL playground for the Opteryx query engine, with public sample datasets."}
+  </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -117,7 +130,23 @@
           </div>
           <button class="btn secondary small" id="download" disabled>Download</button>
         </div>
-        <div id="output" class="output"></div>
+        <div id="output" class="output">
+          <article class="intro prose">
+            <h1>Try Opteryx SQL in your browser</h1>
+            <p>Opteryx is a SQL query engine for analytical workloads. It reads Parquet, CSV and JSON files where they already live and answers questions over them in SQL. This playground runs the real engine against public sample data, so you can try it with nothing to install and no account.</p>
+            <h2>What you can try</h2>
+            <ul>
+              <li><b>Analytical SQL:</b> <code>SELECT</code>, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>ORDER BY</code> and aggregates such as <code>COUNT</code>, <code>MEDIAN</code> and <code>PERCENTILE_CONT</code>.</li>
+              <li><b>Joins:</b> <button class="linklike" data-example="Biggest moons, with their planet (join)">join moons to their orbits</button>.</li>
+              <li><b>Window functions:</b> <button class="linklike" data-example="Rank planets within each system (window function)">RANK() OVER (PARTITION BY …)</button>, <button class="linklike" data-example="Running total with a CTE and LAG">running totals and LAG()</button>.</li>
+              <li><b>CTEs and CASE:</b> <button class="linklike" data-example="Bucket rows with CASE">bucket rows with CASE</button> and build queries up with <code>WITH</code>.</li>
+              <li><b>Query plans:</b> <button class="linklike" data-example="See the query plan (EXPLAIN)">EXPLAIN</button> shows how the engine will read the Parquet behind a table.</li>
+            </ul>
+            <h2>The data</h2>
+            <p>Tables under <code>public.astronomy</code> hold solar system planets and moons, the Hipparcos star catalogue and NASA's confirmed exoplanets. The engine's built-in samples, such as <code>$planets</code>, work too. Everything is read-only.</p>
+            <p>Press <b>Run</b> to start with the query above, or pick one from <b>Examples</b>. When you want to query your own files, <a data-cta href="https://opteryx.app/" target="_blank" rel="noopener">start free on opteryx.app</a>.</p>
+          </article>
+        </div>
       </div>
       <div class="sr-only" aria-live="polite" id="announce"></div>
     </section>
