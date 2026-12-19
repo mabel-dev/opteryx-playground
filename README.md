@@ -65,7 +65,7 @@ tables appear within the catalog cache's 5 minutes.
 
 ```bash
 uv venv -p 3.14 .venv
-uv pip install --prerelease=allow --python .venv/bin/python -r pyproject.toml pytest httpx
+uv pip install --prerelease=allow --python .venv/bin/python -r pyproject.toml pytest httpx2
 ```
 
 Off Cloud Run with a service-account key file, the google auth needs a scope:

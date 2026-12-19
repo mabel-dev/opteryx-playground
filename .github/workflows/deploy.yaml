@@ -48,7 +48,7 @@ jobs:
       - name: Install
         run: |
           uv venv -p 3.14 .venv
-          uv pip install --prerelease=allow --python .venv/bin/python -r pyproject.toml pytest httpx
+          uv pip install --prerelease=allow --python .venv/bin/python -r pyproject.toml pytest httpx2
 
       - name: Test
         # No catalog credentials here: the live tests skip, the rest use built-in data.
