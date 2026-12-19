@@ -115,10 +115,12 @@ underline, Space Grotesk / IBM Plex Sans / JetBrains Mono.
 - Catalog config is the BigLake block from the box README: REST, `auth: google`,
   no secret; both credential paths (pyiceberg FileIO and opteryx-core's GCS
   reader) use the runtime service account.
-- Cloud Run service **`opteryx-playground`** (new), us-east1, 2 vCPU / 4 GiB,
+- Cloud Run service **`opteryx-playground`**, us-east1, 2 vCPU / 4 GiB,
   min 0, max 5 instances, request timeout 60 s, runs as `opteryx-playground@`.
-  `sandbox-opteryx-app` and the domain mapping are left alone until this one is
-  verified.
+  Deployed by `.github/workflows/deploy.yaml` on every push to `main`.
+  Serves `playground.opteryx.app`; `sandbox.opteryx.app`, the old host, maps to
+  the same service and redirects there. The sandbox-era service, account, bucket,
+  catalog and network were deleted on 19 Dec 2026.
 
 ## Not in scope
 
