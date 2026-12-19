@@ -1,7 +1,9 @@
 # opteryx-playground
 
 The public Opteryx SQL playground: type SQL, press Run, see rows. No sign-up, no
-stored anything. Meant for `playground.opteryx.app`.
+stored anything. Served at `playground.opteryx.app`. The old host,
+`sandbox.opteryx.app`, is mapped to the same service and redirects there (301 for
+page loads, 308 for anything else), keeping the path and query string.
 
 This is **not** [opteryx-box](https://github.com/mabel-dev/opteryx-box). The box is
 "run Opteryx in your own data centre"; this is "try Opteryx in ten seconds". They

@@ -12,6 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -74,6 +75,25 @@ async def security_headers(request: Request, call_next):
     elif path.startswith("/fonts/"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
+
+
+# The playground was sandbox.opteryx.app. That host is mapped to this service too and
+# answers every request with a redirect here, keeping the path and query string.
+CANONICAL_HOST = "playground.opteryx.app"
+RETIRED_HOSTS = frozenset({"sandbox.opteryx.app"})
+
+
+@service.middleware("http")
+async def retired_hosts(request: Request, call_next):
+    host = request.headers.get("host", "").split(":", 1)[0].lower()
+    if host in RETIRED_HOSTS:
+        target = f"https://{CANONICAL_HOST}{request.url.path}"
+        if request.url.query:
+            target += f"?{request.url.query}"
+        # 308 keeps a POST a POST; a page load gets the plain permanent redirect.
+        status = 301 if request.method in ("GET", "HEAD") else 308
+        return RedirectResponse(target, status_code=status)
+    return await call_next(request)
 
 
 class Query(BaseModel):
