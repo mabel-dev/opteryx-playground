@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A public, anonymous SQL playground for Opteryx: POST SQL, get capped rows back"
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi==0.141.1",
+    "fastapi==0.168.3",
     "uvicorn[standard]==0.38.0",
     # Same engine pins as opteryx-box, for the same reasons:
     # >=0.9.77 is a HARD floor (0.9.76 and earlier return ZERO rows for float
