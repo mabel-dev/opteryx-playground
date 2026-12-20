@@ -26,7 +26,7 @@ for the why.
 | | default | env | enforced by |
 |---|---|---|---|
 | time per query | 30 s | `PLAYGROUND_TIMEOUT_S` | the server kills the worker process (the engine does not enforce `max_execution_time`) |
-| data per query | 1 GiB | `PLAYGROUND_MAX_BYTES` | plan-time refusal on the engine's `billing_bytes` |
+| data per query | 1 GiB | `PLAYGROUND_MAX_BYTES` | plan-time refusal on the engine's `read_bytes` |
 | result rows | 100,000 | `PLAYGROUND_MAX_ROWS` | the engine's `sql_select_limit`; a visitor cannot `SET` it |
 | rows in the response | 1,000 | `PLAYGROUND_RESPONSE_ROWS` | the server; `truncated` and the true `row_count` say so |
 | rate | 20/min, burst 5, 1 running, per IP | `PLAYGROUND_RATE_*`, `PLAYGROUND_MAX_RUNNING_PER_IP` | the server, in memory, **per instance** |
@@ -65,10 +65,17 @@ tables appear within the catalog cache's 5 minutes.
 
 ## Running locally
 
+opteryx-core comes from Artifact Registry, which has Linux wheels only. On Linux:
+
 ```bash
 uv venv -p 3.14 .venv
+UV_INDEX_OPTERYX_WHEELS_USERNAME=oauth2accesstoken \
+UV_INDEX_OPTERYX_WHEELS_PASSWORD="$(gcloud auth print-access-token)" \
 uv pip install --prerelease=allow --python .venv/bin/python -r pyproject.toml pytest httpx2
 ```
+
+On macOS, install the rest from PyPI with `--no-sources`, then use an opteryx-core
+built from source at the pinned version in place of the PyPI one.
 
 Off Cloud Run with a service-account key file, the google auth needs a scope:
 

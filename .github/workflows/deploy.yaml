@@ -42,10 +42,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Authenticate to Google Cloud
+        # For the opteryx-core wheel: it comes from Artifact Registry, not PyPI.
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
 
       - name: Install
+        env:
+          UV_INDEX_OPTERYX_WHEELS_USERNAME: oauth2accesstoken
+          UV_INDEX_OPTERYX_WHEELS_PASSWORD: ${{ steps.auth.outputs.access_token }}
         run: |
           uv venv -p 3.14 .venv
           uv pip install --prerelease=allow --python .venv/bin/python -r pyproject.toml pytest httpx2
@@ -84,7 +96,10 @@ jobs:
           password: ${{ steps.auth.outputs.access_token }}
 
       - name: Build
-        run: docker build -t "$IMAGE:${GITHUB_SHA}" .
+        # The token reaches the opteryx-core install as a BuildKit secret, never a layer.
+        env:
+          GAR_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: docker build --secret id=gar_token,env=GAR_TOKEN -t "$IMAGE:${GITHUB_SHA}" .
 
       - name: CVE gate
         # Before the push: an image carrying a blocked CVE never reaches the registry.

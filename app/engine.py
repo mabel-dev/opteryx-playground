@@ -1,7 +1,7 @@
 """Running one statement with opteryx-core. Imported only inside worker processes.
 
 Workspace registration follows opteryx-box's `app/engine.py`: one Iceberg catalog,
-registered once per process, through OpteryxConnector + IcebergMetastore.
+registered once per process, through OpteryxConnector + UnrestrictedIcebergMetastore.
 """
 
 from __future__ import annotations
@@ -23,7 +23,13 @@ os.environ["ALLOW_LOCAL_READS"] = "0"
 import opteryx  # noqa: E402
 from opteryx.connectors import register_workspace  # noqa: E402
 from opteryx.connectors.opteryx_connector import OpteryxConnector  # noqa: E402
-from opteryx_iceberg import IcebergMetastore  # noqa: E402
+# Unrestricted: the catalog's configuration is the operator's (app/config.py and the
+# deploy), never a visitor's, which is what this class is for. The tenant class,
+# IcebergMetastore, will not read at all without OPTERYX_ICEBERG_RESERVED_BUCKETS
+# naming at least one bucket the identity can read besides the lake, and the
+# playground's identity has none. What a visitor's SQL can reach is still bounded
+# by the plan checks below, the runtime identity's IAM and the network.
+from opteryx_iceberg import UnrestrictedIcebergMetastore  # noqa: E402
 
 from app.config import settings  # noqa: E402
 
@@ -55,7 +61,7 @@ def register() -> None:
     register_workspace(
         settings.workspace,
         OpteryxConnector,
-        catalog=IcebergMetastore,
+        catalog=UnrestrictedIcebergMetastore,
         catalog_type=settings.catalog_type,
         **settings.catalog_kwargs(),
     )
@@ -91,9 +97,13 @@ def _install_plan_checks(query_session) -> None:
     """Refuse a plan over budget or reading outside the playground's data.
 
     `_emit_processed_bytes_billing` is the one call made after planning and
-    before execution, with `billing_bytes` (the engine's plan-time measure of the
+    before execution, with `read_bytes` (the engine's plan-time measure of the
     data the plan reads) and the bound plan's scanned relations both known. It is
-    private API, which is one reason opteryx-core is pinned below 0.10.
+    private API, which is one reason opteryx-core is pinned exactly.
+
+    `read_bytes`, not `billing_bytes`: since 0.10 the billed figure has a 10 MB
+    floor per scan, so it would count `SELECT 1` as 10 MB. The playground bills
+    no one; its budget and its "processed" figure are what the plan reads.
     """
     original = query_session._emit_processed_bytes_billing
 
@@ -105,7 +115,7 @@ def _install_plan_checks(query_session) -> None:
                     f"`{relation}` is outside the playground. Only `{settings.workspace}.*` "
                     "datasets and the built-in `$` sample datasets can be queried."
                 )
-        processed = self._telemetry.billing_bytes or 0
+        processed = self._telemetry.read_bytes or 0
         if processed > settings.max_bytes:
             raise LimitExceeded(
                 f"This query would process {_human_bytes(processed)}; the playground "
@@ -130,6 +140,19 @@ def _type_name(morsel, name: str) -> str:
     except Exception:  # noqa: BLE001 - a nameless type must not fail a good query
         dtype = morsel.schema.get(name)
         return getattr(dtype, "name", str(dtype))
+
+
+def _column_values(morsel) -> list[list]:
+    """Each column of `morsel` as Python values.
+
+    Through Arrow, so a result looks as it always has; straight off the engine's
+    vectors when Arrow cannot take a column. opteryx-core 0.10's `Morsel.to_arrow()`
+    fails on IPV4 and UUID columns, which the engine itself returns fine.
+    """
+    try:
+        return [col.to_pylist() for col in morsel.to_arrow().columns]
+    except Exception:  # noqa: BLE001 - any conversion failure: fall back, don't fail the query
+        return [morsel.column(name).to_pylist() for name in morsel.column_names]
 
 
 def _jsonable(value):
@@ -199,10 +222,8 @@ def run(sql: str) -> dict:
             room = settings.response_rows - len(rows)
             if room > 0 and morsel.num_rows:
                 piece = morsel if morsel.num_rows <= room else morsel.slice(0, room)
-                table = piece.to_arrow()
                 rows.extend(
-                    [_jsonable(v) for v in record]
-                    for record in zip(*(col.to_pylist() for col in table.columns))
+                    [_jsonable(v) for v in record] for record in zip(*_column_values(piece))
                 )
     except LimitExceeded as exc:
         return {"status": 413, "body": {"error": str(exc), "kind": "limit"}}
@@ -222,7 +243,7 @@ def run(sql: str) -> dict:
 
     bytes_processed = 0
     try:
-        bytes_processed = int(query_session._telemetry.billing_bytes or 0)
+        bytes_processed = int(query_session._telemetry.read_bytes or 0)
     except Exception:  # noqa: BLE001 - telemetry must not fail a good query
         pass
 
@@ -252,7 +273,7 @@ def functions() -> list[dict]:
 def datasets() -> list[dict]:
     """Every table in the catalog with the column names and types the engine sees.
 
-    Listed with pyiceberg (IcebergMetastore lists tables, not namespaces); typed by
+    Listed with pyiceberg (the metastore lists tables, not namespaces); typed by
     the engine itself with a LIMIT 0 scan, so the types match what a query returns.
     """
     from pyiceberg.catalog import load_catalog

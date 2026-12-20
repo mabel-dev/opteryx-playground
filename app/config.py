@@ -49,7 +49,7 @@ class Settings:
     # Wall-clock budget per statement. Enforced by killing the worker process:
     # opteryx-core declares `max_execution_time` but does not act on it.
     timeout_s: float = _float("PLAYGROUND_TIMEOUT_S", 30)
-    # Plan-time data budget, in the engine's own `billing_bytes` figure.
+    # Plan-time data budget, in the engine's own `read_bytes` figure (not the billed one).
     max_bytes: int = _int("PLAYGROUND_MAX_BYTES", 1 << 30)
     # The engine refuses a result above this many rows (`sql_select_limit`).
     max_rows: int = _int("PLAYGROUND_MAX_ROWS", 100_000)

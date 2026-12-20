@@ -4,8 +4,15 @@ FROM python:3.14-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/
 WORKDIR /build
 COPY pyproject.toml ./
-RUN uv venv /opt/venv \
- && uv pip install --no-cache --prerelease=allow --python /opt/venv/bin/python -r pyproject.toml
+# opteryx-core comes from Artifact Registry ([tool.uv.sources] in pyproject.toml), which
+# needs a token: pass one as a BuildKit secret, so it is never in a layer or the history -
+#   GAR_TOKEN="$(gcloud auth print-access-token)" docker build --secret id=gar_token,env=GAR_TOKEN .
+# Without it the install fails with a 401; it never falls back to PyPI.
+RUN uv venv /opt/venv
+RUN --mount=type=secret,id=gar_token,required=true \
+    UV_INDEX_OPTERYX_WHEELS_USERNAME=oauth2accesstoken \
+    UV_INDEX_OPTERYX_WHEELS_PASSWORD="$(cat /run/secrets/gar_token)" \
+    uv pip install --no-cache --prerelease=allow --python /opt/venv/bin/python -r pyproject.toml
 
 # mimalloc 3.x, as in opteryx-box: glibc and Debian's mimalloc 2 keep freed
 # aggregation memory in per-thread arenas, and RSS climbs until an OOM kill.

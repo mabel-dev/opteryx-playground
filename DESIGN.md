@@ -43,7 +43,7 @@ browser ──POST /api/query {sql}──▶ Cloud Run (FastAPI, 1 process)
 | Limit | Value (proposed) | Enforced by |
 |---|---|---|
 | Execution time | 30 s | **the server**: each statement runs in a worker process, killed and replaced at the deadline. opteryx-core declares `max_execution_time` but does not enforce it. |
-| Data processed | 1 GiB per statement | **the engine's own figure**: `billing_bytes` is measured at plan time; a plan over budget is refused before any data is read. (The bucket holds 16 MiB today, so this guards future datasets.) |
+| Data processed | 1 GiB per statement | **the engine's own figure**: `read_bytes` is measured at plan time (not `billing_bytes`, which has a 10 MB floor per scan); a plan over budget is refused before any data is read. (The bucket holds 16 MiB today, so this guards future datasets.) |
 | Result rows | engine refuses > 100,000 rows; the response carries the first 1,000 with `truncated: true` and the true `row_count` | **the engine**: `sql_select_limit` (server-owned, so `SET sql_select_limit` is refused) |
 | Statement | one statement, ≤ 20 KB, starting `SELECT`/`WITH`/`EXPLAIN`/`SHOW`/`DESCRIBE` | the server (defence in depth; nothing could write anyway) |
 | Rate | 20 queries/min per IP, burst 5; 1 running query per IP | the server, in memory, **per instance** (so the global ceiling is that × instances). Cloud Armor is the upgrade if that is ever not enough; it needs a load balancer in front, so not now. |
