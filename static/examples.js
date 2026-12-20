@@ -1,4 +1,4 @@
-// Example queries shown in the Examples panel. Every one is run by tests/test_examples.py.
+// Example queries shown in the Examples panel. Every one is run by tests/test_live.py.
 window.PLAYGROUND_EXAMPLES = [
   {
     title: "Planets by number of moons",
@@ -141,6 +141,38 @@ GROUP BY discoverymethod`,
 FROM public.astronomy.moon_orbits
 ORDER BY eccentricity DESC
 LIMIT 10`,
+  },
+  {
+    title: "The next total solar eclipses",
+    description: "Filter a timestamp against NOW() to find what's coming up.",
+    sql: `SELECT greatest_eclipse_ut, latitude, longitude,
+       central_duration_s, path_width_km
+FROM public.astronomy.solar_eclipses
+WHERE eclipse_kind = 'Total'
+  AND greatest_eclipse_ut > NOW()
+ORDER BY greatest_eclipse_ut
+LIMIT 10`,
+  },
+  {
+    title: "Longest total eclipses in five thousand years",
+    description: "Rank totalities by how long the Sun stays covered.",
+    sql: `SELECT calendar_date, saros, central_duration_s,
+       ROUND(central_duration_s / 60.0, 1) AS minutes
+FROM public.astronomy.solar_eclipses
+WHERE eclipse_kind = 'Total'
+ORDER BY central_duration_s DESC
+LIMIT 10`,
+  },
+  {
+    title: "Eclipse types by millennium",
+    description: "Bucket years with integer arithmetic, then count each kind.",
+    sql: `-- Years before 1 are astronomical: year 0 is 1 BCE
+SELECT FLOOR(year / 1000.0) * 1000 AS millennium_start,
+       eclipse_kind,
+       COUNT(*) AS eclipses
+FROM public.astronomy.solar_eclipses
+GROUP BY FLOOR(year / 1000.0) * 1000, eclipse_kind
+ORDER BY millennium_start, eclipse_kind`,
   },
   {
     title: "Built-in sample data: $planets",

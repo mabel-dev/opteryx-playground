@@ -57,7 +57,10 @@ Every visitor runs arbitrary SQL as `opteryx-playground@mabeldev.iam.gserviceacc
 
 The `public` workspace is the BigLake Iceberg REST catalog
 `projects/mabeldev/catalogs/opteryx-playground-data` over `gs://opteryx-playground-data`
-(us-east1). Today: `public.astronomy.{planets, moons, stars, exoplanets, moon_orbits}`.
+(us-east1). Today: `public.astronomy.{planets, moons, stars, exoplanets, moon_orbits,
+solar_eclipses}`. `solar_eclipses` is NASA's Five Millennium Catalog of Solar Eclipses (Espenak & Meeus,
+NASA/TP-2008-214170), reproduced with the acknowledgment NASA asks for: "Eclipse
+Predictions by Fred Espenak, NASA's GSFC". Keep that credit wherever the table is described.
 No catalog secret: pyiceberg's `google` auth and opteryx-core's GCS reader both use
 the runtime service account. To add a dataset, follow "Adding a dataset" in the
 opteryx-box README (load as a person, never as the playground's account). New
