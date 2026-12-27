@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A public, anonymous SQL playground for Opteryx: POST SQL, get capped rows back"
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi==0.141.1",
+    "fastapi==0.168.5",
     "uvicorn[standard]==0.38.0",
     # The same engine the SaaS runs (worker, odata), so the docs' examples -
     # generated from this engine - run here as written. Pinned exactly:
@@ -12,9 +12,9 @@ dependencies = [
     # and _emit_processed_bytes_billing), so raise it with a check of those, not a
     # bare bump. opteryx-iceberg 0.2 supports only REST catalogs, which is what
     # the playground uses (BigLake).
-    "opteryx-core==0.10.22",
-    "opteryx-iceberg==0.2.3",
-    "opteryx-catalog==0.4.222",
+    "opteryx-core==26.12.4084",
+    "opteryx-iceberg==0.2.6",
+    "opteryx-catalog==0.4.226",
     # 0.12 is the first pyiceberg with a cp314 wheel.
     "pyiceberg[pyarrow]==0.12.0rc1",
 ]
