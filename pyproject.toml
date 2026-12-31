@@ -12,9 +12,9 @@ dependencies = [
     # and _emit_processed_bytes_billing), so raise it with a check of those, not a
     # bare bump. opteryx-iceberg 0.2 supports only REST catalogs, which is what
     # the playground uses (BigLake).
-    "opteryx-core==26.12.4084",
-    "opteryx-iceberg==0.2.6",
-    "opteryx-catalog==0.4.226",
+    "opteryx-core==26.12.4108",
+    "opteryx-iceberg==0.2.9",
+    "opteryx-catalog==0.4.229",
     # 0.12 is the first pyiceberg with a cp314 wheel.
     "pyiceberg[pyarrow]==0.12.0rc1",
 ]

@@ -12,6 +12,10 @@ name: Deploy
 on:
   push:
     branches: [main]
+  # Weekly, before the Monday scans: rebuild on the current base image and OS packages, so
+  # security fixes ship within 14 days even when nothing is committed.
+  schedule:
+    - cron: '29 4 * * 1'
   # Re-run a deploy without a commit (e.g. after fixing the deploy identity's access).
   workflow_dispatch:
 
@@ -129,7 +133,7 @@ jobs:
             --port=8080 \
             --cpu=2 --memory=4Gi --concurrency=16 \
             --min-instances=0 --max-instances=5 --timeout=60 \
-            --cpu-boost --no-cpu-throttling \
+            --cpu-boost --cpu-throttling \
             --network=playground-vpc --subnet=playground-us-east1 --vpc-egress=all-traffic \
             --set-env-vars=PLAYGROUND_WORKERS=2 \
             --update-labels="purpose=playground,managed-by=github-actions,commit-sha=${GITHUB_SHA}" \
