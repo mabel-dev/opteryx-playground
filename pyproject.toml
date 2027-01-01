@@ -12,9 +12,9 @@ dependencies = [
     # and _emit_processed_bytes_billing), so raise it with a check of those, not a
     # bare bump. opteryx-iceberg 0.2 supports only REST catalogs, which is what
     # the playground uses (BigLake).
-    "opteryx-core==26.12.4108",
-    "opteryx-iceberg==0.2.9",
-    "opteryx-catalog==0.4.229",
+    "opteryx-core==27.1.4129",
+    "opteryx-iceberg==0.2.15",
+    "opteryx-catalog==0.4.235",
     # 0.12 is the first pyiceberg with a cp314 wheel.
     "pyiceberg[pyarrow]==0.12.0rc1",
 ]
@@ -30,19 +30,22 @@ include = ["app*"]
 line-length = 100
 target-version = "py314"
 
-# opteryx-core comes from the SaaS wheel channel in Artifact Registry, never PyPI:
-# PyPI releases are rarer and have gaps, so the version the SaaS runs may never be
-# there. `explicit`: this index serves opteryx-core and nothing else.
+# PyPI is for customers. Our services take opteryx-core, opteryx-catalog and opteryx-iceberg
+# from Artifact Registry, where the `gar-*` tags of those repos publish; a version may never be
+# on PyPI. `explicit`: this index serves the packages named below and nothing else, and they are
+# never looked for on PyPI.
 #
 # The index needs credentials: uv reads them from UV_INDEX_OPTERYX_WHEELS_USERNAME
-# (`oauth2accesstoken`) and UV_INDEX_OPTERYX_WHEELS_PASSWORD (`gcloud auth
-# print-access-token`); the Dockerfile takes the token as a BuildKit secret. Install
-# with `uv pip install -r pyproject.toml`: pip ignores [tool.uv.*] and would look on
-# PyPI. The channel has Linux wheels only (cp314, x86_64 and aarch64), no macOS.
+# (`oauth2accesstoken`) and UV_INDEX_OPTERYX_WHEELS_PASSWORD (`gcloud auth print-access-token`).
+# Install with uv: pip ignores [tool.uv.*] and would look for the pins on PyPI. opteryx-core has
+# no macOS wheels here.
 [[tool.uv.index]]
 name = "opteryx-wheels"
 url = "https://us-east1-python.pkg.dev/mabeldev/opteryx-wheels/simple/"
 explicit = true
+authenticate = "always"
 
 [tool.uv.sources]
 opteryx-core = { index = "opteryx-wheels" }
+opteryx-catalog = { index = "opteryx-wheels" }
+opteryx-iceberg = { index = "opteryx-wheels" }
