@@ -1,8 +1,9 @@
 """Configuration, from the environment, read once at import.
 
 The defaults ARE the playground: the BigLake catalog over gs://opteryx-playground-data,
-mounted as `public`. Nothing here is a secret. The catalog authenticates as the
-runtime's own Google identity (on Cloud Run, the attached service account).
+mounted as `public`. BigLake takes the runtime's own Google identity (on Cloud Run,
+the attached service account), so by default nothing here is a secret. A catalog with
+logins of its own, Polaris, is given one in `CATALOG_CREDENTIAL`, which is.
 """
 
 from __future__ import annotations
@@ -23,11 +24,21 @@ def _float(name: str, default: float) -> float:
 
 def _catalog_properties() -> dict:
     raw = os.environ.get("CATALOG_PROPERTIES", "").strip()
-    if not raw:
-        return {"auth": {"type": "google"}, "header.X-Iceberg-Access-Delegation": ""}
-    value = json.loads(raw)
-    if not isinstance(value, dict):
-        raise RuntimeError("CATALOG_PROPERTIES must be a JSON object")
+    # "<client id>:<client secret>", by itself so that it can come straight from Secret
+    # Manager while everything else stays readable in the deploy.
+    credential = os.environ.get("CATALOG_CREDENTIAL", "").strip()
+    if raw:
+        value = json.loads(raw)
+        if not isinstance(value, dict):
+            raise RuntimeError("CATALOG_PROPERTIES must be a JSON object")
+    elif credential:
+        value = {"scope": "PRINCIPAL_ROLE:ALL", "header.X-Iceberg-Access-Delegation": ""}
+    else:
+        value = {"auth": {"type": "google"}, "header.X-Iceberg-Access-Delegation": ""}
+    if credential:
+        if "auth" in value:
+            raise RuntimeError("CATALOG_CREDENTIAL and an `auth` in CATALOG_PROPERTIES: use one")
+        value["credential"] = credential
     return value
 
 
@@ -43,7 +54,8 @@ class Settings:
     # Off Cloud Run, a service-account key file needs an explicit scope:
     # {"auth":{"type":"google","google":{"scopes":["https://www.googleapis.com/auth/cloud-platform"]}},
     #  "header.X-Iceberg-Access-Delegation":""}
-    catalog_properties: dict = field(default_factory=_catalog_properties)
+    # Not in the repr: it can hold the login.
+    catalog_properties: dict = field(default_factory=_catalog_properties, repr=False)
 
     # --- limits --------------------------------------------------------------
     # Wall-clock budget per statement. Enforced by killing the worker process:

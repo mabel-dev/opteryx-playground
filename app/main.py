@@ -29,10 +29,10 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message
 logger = logging.getLogger("opteryx.playground")
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-CATALOG_TTL_S = 300
 
 pool = Pool(settings.workers)
-_cache: dict[str, tuple[float, object]] = {}
+# Kept for the life of the container.
+_cache: dict[str, object] = {}
 _cache_lock = asyncio.Lock()
 
 
@@ -70,7 +70,9 @@ async def security_headers(request: Request, call_next):
     # The page's files keep their names across releases: revalidate them (cheap,
     # by ETag) so a new release is picked up at once. Fonts never change.
     path = request.url.path
-    if not path.startswith("/api/") and not path.startswith("/fonts/"):
+    if response.status_code >= 400:
+        response.headers["Cache-Control"] = "no-store"
+    elif not path.startswith("/api/") and not path.startswith("/fonts/"):
         response.headers.setdefault("Cache-Control", "no-cache")
     elif path.startswith("/fonts/"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -151,29 +153,34 @@ async def query(body: Query, request: Request):
     return JSONResponse(result["body"], status_code=result["status"])
 
 
+def _complete(command: str, body) -> bool:
+    """Whether an answer can be kept: a table that could not be read has no columns."""
+    return command != "datasets" or (bool(body) and all(table["columns"] for table in body))
+
+
 async def _cached(command: str):
+    """The function or dataset list, read once per container.
+
+    Only a whole answer is kept: after a failure, or with a table missing its columns,
+    the next request reads it again.
+    """
     async with _cache_lock:
-        hit = _cache.get(command)
-        if hit and time.monotonic() - hit[0] < CATALOG_TTL_S:
-            return hit[1]
-        try:
-            result = await pool.call(command, timeout=60)
-        except (Busy, TimedOut):
-            if hit:
-                return hit[1]
-            raise
-        if result["status"] == 200:
-            _cache[command] = (time.monotonic(), result["body"])
-            return result["body"]
-        if hit:
-            return hit[1]
-        raise RuntimeError(result["body"])
+        if command in _cache:
+            return _cache[command]
+        result = await pool.call(command, timeout=60)
+        if result["status"] != 200:
+            raise RuntimeError(result["body"])
+        if _complete(command, result["body"]):
+            _cache[command] = result["body"]
+        return result["body"]
 
 
 @service.get("/api/datasets")
 async def datasets():
     try:
-        return JSONResponse(await _cached("datasets"), headers={"Cache-Control": "public, max-age=300"})
+        body = await _cached("datasets")
+        caching = "public, max-age=300" if _complete("datasets", body) else "no-store"
+        return JSONResponse(body, headers={"Cache-Control": caching})
     except Exception:  # noqa: BLE001
         logger.exception("could not list datasets")
         return _error(503, "The catalog could not be listed just now.", "catalog_unavailable")

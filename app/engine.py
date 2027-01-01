@@ -15,6 +15,7 @@ import os
 import time
 import types
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 # Must be set before opteryx.config is imported: without it READ_* reads the
 # container's own files and can reach private addresses.
@@ -270,32 +271,43 @@ def functions() -> list[dict]:
     return out
 
 
-def datasets() -> list[dict]:
-    """Every table in the catalog with the column names and types the engine sees.
+# Tables read at once for the dataset list, each mostly waiting on the catalog and the
+# bucket. Four took half the time of one for 28 tables; eight was no better.
+_LISTING_THREADS = 4
 
-    Listed with pyiceberg (the metastore lists tables, not namespaces); typed by
-    the engine itself with a LIMIT 0 scan, so the types match what a query returns.
+
+def _describe(name: str) -> dict:
+    """A table's column names and types, as a query returns them: a LIMIT 0 scan."""
+    entry: dict = {"name": name, "columns": []}
+    try:
+        session = opteryx.session(user="playground", query_id=str(uuid.uuid4()))
+        for morsel in session.execute_to_morsels(f"SELECT * FROM {name} LIMIT 0"):
+            names = [
+                n.decode("utf-8") if isinstance(n, bytes) else str(n) for n in morsel.column_names
+            ]
+            entry["columns"] = [{"name": n, "type": _type_name(morsel, n)} for n in names]
+            break
+    except Exception as exc:  # noqa: BLE001 - one bad table must not blank the list
+        logger.warning("could not describe %s: %s", name, exc)
+    return entry
+
+
+def datasets() -> list[dict]:
+    """The catalog's tables with the column names and types the engine sees.
+
+    Listed with pyiceberg (the metastore lists tables, not namespaces). Tables whose name
+    starts with `_` are the datasets' own workings (staging, roll-ups): left out of the
+    list, though a query can still name one.
     """
     from pyiceberg.catalog import load_catalog
 
     register()
     catalog = load_catalog(settings.workspace, type=settings.catalog_type, **settings.catalog_kwargs())
-    found: list[dict] = []
-    for namespace in catalog.list_namespaces():
-        for identifier in catalog.list_tables(namespace):
-            name = f"{settings.workspace}.{'.'.join(identifier)}"
-            entry = {"name": name, "columns": []}
-            try:
-                session = opteryx.session(user="playground", query_id=str(uuid.uuid4()))
-                for morsel in session.execute_to_morsels(f"SELECT * FROM {name} LIMIT 0"):
-                    names = [
-                        n.decode("utf-8") if isinstance(n, bytes) else str(n)
-                        for n in morsel.column_names
-                    ]
-                    entry["columns"] = [{"name": n, "type": _type_name(morsel, n)} for n in names]
-                    break
-            except Exception as exc:  # noqa: BLE001 - one bad table must not blank the list
-                logger.warning("could not describe %s: %s", name, exc)
-            found.append(entry)
-    found.sort(key=lambda d: d["name"])
-    return found
+    names = sorted(
+        f"{settings.workspace}.{'.'.join(identifier)}"
+        for namespace in catalog.list_namespaces()
+        for identifier in catalog.list_tables(namespace)
+        if not identifier[-1].startswith("_")
+    )
+    with ThreadPoolExecutor(max_workers=_LISTING_THREADS) as pool:
+        return list(pool.map(_describe, names))

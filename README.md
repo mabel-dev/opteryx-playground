@@ -62,9 +62,13 @@ solar_eclipses}`. `solar_eclipses` is NASA's Five Millennium Catalog of Solar Ec
 NASA/TP-2008-214170), reproduced with the acknowledgment NASA asks for: "Eclipse
 Predictions by Fred Espenak, NASA's GSFC". Keep that credit wherever the table is described.
 No catalog secret: pyiceberg's `google` auth and opteryx-core's GCS reader both use
-the runtime service account. To add a dataset, follow "Adding a dataset" in the
+the runtime service account. A catalog with its own logins (Polaris) takes one from
+`CATALOG_CREDENTIAL`, as `<client id>:<client secret>`, beside `CATALOG_URI` and
+`CATALOG_WAREHOUSE`. Tables whose name starts with `_` are left out of the dataset list.
+To add a dataset, follow "Adding a dataset" in the
 opteryx-box README (load as a person, never as the playground's account). New
-tables appear within the catalog cache's 5 minutes.
+tables appear in the dataset list when a new container starts (a deploy, or after the
+playground has been idle), as each reads the list once; they can be queried straight away.
 
 ## Running locally
 
