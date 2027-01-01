@@ -13,7 +13,7 @@ dependencies = [
     # bare bump. opteryx-iceberg 0.2 supports only REST catalogs, which is what
     # the playground uses (BigLake).
     "opteryx-core==27.1.4129",
-    "opteryx-iceberg==0.2.15",
+    "opteryx-iceberg==0.2.16",
     "opteryx-catalog==0.4.235",
     # 0.12 is the first pyiceberg with a cp314 wheel.
     "pyiceberg[pyarrow]==0.12.0rc1",
