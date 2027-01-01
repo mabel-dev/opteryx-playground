@@ -9,10 +9,12 @@ COPY pyproject.toml ./
 #   GAR_TOKEN="$(gcloud auth print-access-token)" docker build --secret id=gar_token,env=GAR_TOKEN .
 # Without it the install fails with a 401; it never falls back to PyPI.
 RUN uv venv /opt/venv
+# --compile-bytecode, and compileall for ./app below: without them every new instance
+# compiles the Python it imports before it can serve.
 RUN --mount=type=secret,id=gar_token,required=true \
     UV_INDEX_OPTERYX_WHEELS_USERNAME=oauth2accesstoken \
     UV_INDEX_OPTERYX_WHEELS_PASSWORD="$(cat /run/secrets/gar_token)" \
-    uv pip install --no-cache --prerelease=allow --python /opt/venv/bin/python -r pyproject.toml
+    uv pip install --no-cache --compile-bytecode --prerelease=allow --python /opt/venv/bin/python -r pyproject.toml
 
 # mimalloc 3.x, as in opteryx-box: glibc and Debian's mimalloc 2 keep freed
 # aggregation memory in per-thread arenas, and RSS climbs until an OOM kill.
@@ -35,6 +37,7 @@ COPY --from=builder /opt/venv /opt/venv
 RUN useradd --create-home --shell /bin/bash playground
 WORKDIR /home/playground
 COPY app ./app
+RUN /opt/venv/bin/python -m compileall -q app
 COPY static ./static
 
 ENV PATH="/opt/venv/bin:$PATH" \
